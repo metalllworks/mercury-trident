@@ -1,0 +1,11 @@
+[Unit]
+Description=Automated test console, active only when a QEMU test harness asks for it
+ConditionVirtualization=vm
+After=systemd-modules-load.service
+[Service]
+Type=simple
+ExecStartPre=-/sbin/modprobe qemu_fw_cfg
+ExecStart=/usr/lib/mercury/testhook
+Restart=no
+[Install]
+WantedBy=multi-user.target

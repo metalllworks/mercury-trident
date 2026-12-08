@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Screen rotation for graphical screens (Ctrl+R). Usage: rotate next | apply | set N   (N = quarter turns clockwise, 0-3)
+With several monitors, Ctrl+R turns the one under the mouse pointer, and the others move so they stay edge to edge.
+The main monitor's turn is shared with Merloader (EFI variable MerloaderRotate) and the kernel's text screens
+(hermes.rotate=), so the boot screens agree after a restart. Saving that needs root: /usr/lib/mercury/set-rotation."""
+import os, re, subprocess, sys
+from trident import displays as D
+NAMES = ["normal", "right", "inverted", "left"]
+STATE = "/var/lib/mercury/rotation"
+def saved():
+    try: return int(open(STATE).read().strip()) % 4
+    except (OSError, ValueError): pass
+    m = re.search(r"\bhermes\.rotate=(\d)", open("/proc/cmdline").read()); return int(m.group(1)) % 4 if m else 0
+def pointer():
+    try:
+        import gi; gi.require_version("Gdk", "3.0"); from gi.repository import Gdk
+        _, x, y = Gdk.Display.get_default().get_default_seat().get_pointer().get_position(); return x, y
+    except Exception: return -1, -1
+def turn(i, n, mons):
+    D.rotate(mons, i, NAMES[n % 4]); errs = D.apply(mons)
+    if errs: print(errs[0], file=sys.stderr); return
+    D.save(mons)
+    if mons[i]["primary"] or len(mons) == 1: persist(n)
+def persist(n):
+    helper = "/usr/lib/mercury/set-rotation"
+    cmd = [helper, str(n)] if os.geteuid() == 0 else ["sudo", "-n", helper, str(n)]
+    subprocess.run(cmd, capture_output=True)
+if __name__ == "__main__":
+    a = sys.argv[1:] or ["next"]; mons = [m for m in D.query() if m["on"]]
+    if not mons: sys.exit(0)
+    main = next((i for i, m in enumerate(mons) if m["primary"]), 0)
+    if a[0] == "apply":
+        # At login: a saved monitor layout already has each monitor's turn. Otherwise only the main monitor follows the boot screens.
+        n = saved()
+        if n and not os.path.exists(D.CONF): D.rotate(mons, main, NAMES[n]); D.apply(mons)
+    elif a[0] == "next":
+        i = D.at(mons, *pointer()); cur = NAMES.index(mons[i]["rotation"]) if mons[i]["rotation"] in NAMES else 0; turn(i, cur + 1, mons)
+    elif a[0] == "set" and len(a) > 1: turn(main, int(a[1]), mons)
+    else: print(__doc__); sys.exit(2)

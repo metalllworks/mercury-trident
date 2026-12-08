@@ -1,0 +1,71 @@
+#!/usr/bin/python3
+"""Herminical for Claude: an MCP server (JSON-RPC over stdin/stdout) with one tool, run, that runs a Herminical line as the user
+who started it: plain English, Herminical words, or linux: <any command>. Questions go to the person at the desktop: yes/no
+and typed answers in a Herminical dialog that only a real keyboard and mouse can answer, administrator steps through polkit's
+own prompt (pkexec), sudo through a password dialog, interactive programs in a Herminical window. Nothing is answered for them."""
+import json, os, signal, subprocess, sys, threading, time
+NAME, VERSION = "herminical", "2.0"
+CAP = 2 << 20   # characters of output kept in the result; streamed progress carries all of it
+TOOLS = [("run", "Runs one Herminical line and returns everything it printed plus its exit code. Takes plain English (show my ip, is example.com online, "
+          "update everything), Herminical words, or linux: followed by any Linux command. Confirmations and passwords are asked on the user's desktop and "
+          "only the user can answer them; administrator steps use the desktop permission prompt. Long output streams as progress when the client sends a progressToken.",
+          {"type": "object", "properties": {"command": {"type": "string", "description": "The line to run."},
+                                            "timeout": {"type": "number", "description": "Seconds before the command is stopped (default 300, at most 86400). Time spent waiting for the user's answer counts."}},
+           "required": ["command"]})]
+out_lock = threading.Lock(); running = {}
+def send(obj):
+    with out_lock: sys.stdout.write(json.dumps(obj) + "\n"); sys.stdout.flush()
+def stop(p):
+    try: os.killpg(p.pid, signal.SIGTERM); p.wait(5)
+    except subprocess.TimeoutExpired: os.killpg(p.pid, signal.SIGKILL)
+    except ProcessLookupError: pass
+def run(rid, args, token):
+    command = args.get("command"); limit = args.get("timeout", 300)
+    if not isinstance(command, str) or not command.strip(): return "Give a command to run.", True
+    if not isinstance(limit, (int, float)) or not 1 <= limit <= 86400: return "timeout is seconds, from 1 to 86400.", True
+    env = {**os.environ, "MERCURY_DESKTOP": "1", "MERCURY_ASK_CONTEXT": command, "TRIDENT_APP": "herminical",
+           "SUDO_ASKPASS": "/usr/lib/mercury/herminical-askpass", "PYTHONUNBUFFERED": "1"}
+    p = subprocess.Popen([sys.executable, "-m", "mercury.shell", "--herminical", "-c", command], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, errors="replace", env=env, start_new_session=True)   # no controlling terminal: sudo and questions go to the desktop
+    running[rid] = p; why = []
+    t = threading.Timer(limit, lambda: (why.append(f"Stopped after {limit:g} seconds (the timeout)."), stop(p))); t.start()
+    chunks, size, dropped, pend, last, n = [], 0, 0, [], time.monotonic(), 0
+    for line in p.stdout:
+        chunks.append(line); size += len(line); n += 1
+        while size > CAP: size -= len(chunks[0]); chunks.pop(0); dropped += 1
+        if token is not None:
+            pend.append(line)
+            if time.monotonic() - last > .5:
+                send({"jsonrpc": "2.0", "method": "notifications/progress", "params": {"progressToken": token, "progress": n, "message": "".join(pend)}}); pend, last = [], time.monotonic()
+    rc = p.wait(); t.cancel(); running.pop(rid, None)
+    if token is not None and pend: send({"jsonrpc": "2.0", "method": "notifications/progress", "params": {"progressToken": token, "progress": n, "message": "".join(pend)}})
+    text = (f"({dropped} earlier lines are only in the streamed progress)\n" if dropped else "") + "".join(chunks).rstrip() + "".join("\n" + w for w in why) + f"\n(exit code {rc})"
+    return text, bool(why)
+def call(msg):
+    p = msg.get("params", {})
+    try:
+        if p.get("name") != "run": raise KeyError(f"Unknown tool {p.get('name')}")
+        text, err = run(msg["id"], p.get("arguments") or {}, (p.get("_meta") or {}).get("progressToken"))
+        r = {"content": [{"type": "text", "text": text}], **({"isError": True} if err else {})}
+        send({"jsonrpc": "2.0", "id": msg["id"], "result": r})
+    except KeyError as ex: send({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32602, "message": str(ex.args[0])}})
+    except Exception as ex: send({"jsonrpc": "2.0", "id": msg["id"], "result": {"content": [{"type": "text", "text": f"Herminical couldn't run that: {ex}"}], "isError": True}})
+def main():
+    for line in sys.stdin:
+        try: msg = json.loads(line)
+        except ValueError: continue
+        m = msg.get("method")
+        if m == "notifications/cancelled":
+            p = running.get((msg.get("params") or {}).get("requestId"))
+            if p: stop(p)
+            continue
+        if "id" not in msg: continue
+        if m == "tools/call": threading.Thread(target=call, args=(msg,), daemon=True).start(); continue
+        if m == "initialize":
+            r = {"protocolVersion": (msg.get("params") or {}).get("protocolVersion", "2025-06-18"), "capabilities": {"tools": {}}, "serverInfo": {"name": NAME, "version": VERSION}}
+        elif m == "tools/list": r = {"tools": [{"name": n, "description": d, "inputSchema": s} for n, d, s in TOOLS]}
+        elif m == "ping": r = {}
+        else: send({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32601, "message": f"Method not found: {m}"}}); continue
+        send({"jsonrpc": "2.0", "id": msg["id"], "result": r})
+    for p in list(running.values()): stop(p)
+if __name__ == "__main__": main()

@@ -1,0 +1,17 @@
+app-id: io.github.metalworks.MercuryMediaCreator
+runtime: org.gnome.Platform
+runtime-version: '48'
+sdk: org.gnome.Sdk
+command: mercury-media-creator
+finish-args: ["--share=ipc", "--socket=x11", "--socket=wayland", "--system-talk-name=org.freedesktop.UDisks2", "--talk-name=org.freedesktop.Flatpak", "--filesystem=xdg-download:ro", "--filesystem=/run/media:ro", "--filesystem=/media:ro"]
+modules:
+  - name: mercury-media-creator
+    buildsystem: simple
+    build-commands:
+      - install -D mercury-media-creator /app/bin/mercury-media-creator
+      - install -D mercury-media-creator.desktop /app/share/applications/io.github.metalworks.MercuryMediaCreator.desktop
+      - install -D mercury-128.png /app/share/icons/hicolor/128x128/apps/io.github.metalworks.MercuryMediaCreator.png
+    sources:
+      - {type: file, path: linux/mercury-media-creator}
+      - {type: file, path: linux/mercury-media-creator.desktop}
+      - {type: file, path: ../assets/generated/mercury-128.png}

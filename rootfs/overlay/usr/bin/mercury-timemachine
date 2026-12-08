@@ -1,0 +1,91 @@
+#!/usr/bin/python3
+"""Time Machine for Mercury: hourly snapshots of your home folder on a drive you choose.
+Every snapshot is a complete, browsable folder; files that didn't change are hard links to the previous snapshot, so only changes take space.
+Kept: everything from the last 24 hours, one a day for the past month, one a week before that. When the drive is nearly full the oldest go first.
+  mercury-timemachine backup | list | status | restore <snapshot> [path inside home] | --selftest"""
+import datetime, json, os, shutil, subprocess, sys
+HOME = os.path.expanduser("~"); CONF = os.path.join(HOME, ".config/mercury/timemachine.json")
+EXCLUDE = (".cache", ".local/share/Trash", ".thumbnails", ".local/share/quicksilver/cache")
+FMT = "%Y-%m-%d-%H%M%S"
+
+def die(m, code=1): print(m, file=sys.stderr); sys.exit(code)
+def conf():
+    try:
+        with open(CONF) as f: return json.load(f)
+    except (OSError, ValueError): return {}
+def root(c=None):
+    c = c or conf()
+    if not c.get("dest"): die("No backup disk chosen yet. Choose one in Settings → Time Machine.", 2)
+    return os.path.join(c["dest"], "Mercury Backups", f"{os.uname().nodename}-{os.environ.get('USER') or os.getlogin()}")
+def snapshots(r):
+    out = []
+    for n in os.listdir(r) if os.path.isdir(r) else []:
+        try: datetime.datetime.strptime(n, FMT); out.append(n)
+        except ValueError: pass
+    return sorted(out)
+
+def keep(names, now):
+    """The snapshots to keep: all from the last day, the newest of each day for a month, the newest of each week before that, and always the latest."""
+    k, seen = set(names[-1:]), set()
+    for n in reversed(names):
+        t = datetime.datetime.strptime(n, FMT); age = now - t
+        if age <= datetime.timedelta(days=1): k.add(n); continue
+        b = ("d", t.date()) if age <= datetime.timedelta(days=30) else ("w",) + tuple(t.isocalendar()[:2])
+        if b not in seen: seen.add(b); k.add(n)
+    return k
+
+def prune(r):
+    names = snapshots(r); k = keep(names, datetime.datetime.now())
+    for n in names:
+        if n not in k: shutil.rmtree(os.path.join(r, n), ignore_errors=True)
+    names = snapshots(r)
+    while len(names) > 1 and shutil.disk_usage(r).free < shutil.disk_usage(r).total * 0.05:   # nearly full: oldest first, never the latest
+        shutil.rmtree(os.path.join(r, names.pop(0)), ignore_errors=True)
+
+def backup():
+    c = conf(); r = root(c)
+    if not os.path.isdir(c["dest"]): die(f"The backup disk isn't connected ({c['dest']}).", 3)
+    os.makedirs(r, exist_ok=True); snaps = snapshots(r); name = datetime.datetime.now().strftime(FMT); tmp = os.path.join(r, name + ".inprogress")
+    for old in [n for n in os.listdir(r) if n.endswith(".inprogress")]: os.rename(os.path.join(r, old), tmp); break   # an interrupted backup carries on, nothing is copied twice
+    ex = [f"--exclude=/{e}" for e in EXCLUDE]
+    d = os.path.realpath(c["dest"])
+    if d.startswith(os.path.realpath(HOME) + os.sep): ex.append("--exclude=/" + os.path.relpath(d, os.path.realpath(HOME)))   # never back the backup up into itself
+    argv = ["rsync", "-a", "--delete", "--partial", *ex] + ([f"--link-dest={os.path.join(r, snaps[-1])}"] if snaps else []) + [HOME + "/", tmp + "/"]
+    rc = subprocess.run(argv).returncode
+    if rc not in (0, 24): die(f"The backup stopped (rsync code {rc}). It carries on from where it was next time.", rc)   # 24: a file vanished while copying, which is normal
+    os.rename(tmp, os.path.join(r, name)); prune(r); print(name)
+
+def status():
+    c = conf(); s = {"dest": c.get("dest"), "auto": c.get("auto", False), "connected": bool(c.get("dest") and os.path.isdir(c["dest"])), "snapshots": []}
+    if s["connected"]: s["snapshots"] = snapshots(root(c))
+    print(json.dumps(s))
+
+def restore(snap, sub=""):
+    r = root(); src = os.path.realpath(os.path.join(r, snap, sub)); dst = os.path.realpath(os.path.join(HOME, sub))
+    if snap not in snapshots(r) or not src.startswith(os.path.realpath(os.path.join(r, snap))) or not dst.startswith(os.path.realpath(HOME)): die("That isn't a backup of this home folder.")
+    safety = os.path.join(HOME, "Replaced by Time Machine", datetime.datetime.now().strftime(FMT))
+    # Never deletes: files that would be overwritten move to the safety folder first.
+    if os.path.isdir(src): a = [src + "/", dst + "/"]
+    else: a = [src, dst]
+    rc = subprocess.run(["rsync", "-a", "--backup", f"--backup-dir={safety}", "--exclude=/Replaced by Time Machine", *a]).returncode
+    if rc not in (0, 24): die(f"The restore stopped (rsync code {rc}).", rc)
+    print(f"Restored from {snap}. Anything it replaced is in {safety}" if os.path.isdir(safety) else f"Restored from {snap}.")
+
+def selftest():
+    now = datetime.datetime(2026, 11, 9, 12, 0); h = lambda **kw: (now - datetime.timedelta(**kw)).strftime(FMT)
+    names = sorted([h(hours=i) for i in range(0, 20)] + [h(days=2, hours=i) for i in range(3)] + [h(days=60, hours=i) for i in range(3)] + [h(days=61)])
+    k = keep(names, now)
+    assert all(h(hours=i) in k for i in range(20)), "last day kept"
+    assert h(days=2) in k and h(days=2, hours=1) not in k, "one per day"
+    assert h(days=60) in k and sum(n in k for n in (h(days=60, hours=1), h(days=60, hours=2), h(days=61))) <= 1, "one per week"
+    assert keep(names[:1], now + datetime.timedelta(days=400)) == set(names[:1]), "the latest always stays"
+    print("selftest ok")
+
+if __name__ == "__main__":
+    a = sys.argv[1:] or ["status"]
+    if a[0] == "backup": backup()
+    elif a[0] == "list": print("\n".join(snapshots(root())))
+    elif a[0] == "status": status()
+    elif a[0] == "restore" and len(a) >= 2: restore(a[1], a[2] if len(a) > 2 else "")
+    elif a[0] == "--selftest": selftest()
+    else: die(__doc__)

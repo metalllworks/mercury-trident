@@ -1,0 +1,15 @@
+[Unit]
+Description=Excursion: x2, x5 or x10 the installed RAM by edition (zswap + overflow file)
+DefaultDependencies=no
+After=systemd-modules-load.service
+Before=swap.target
+ConditionVirtualization=!container
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/mercury/excursion start
+ExecStop=/usr/lib/mercury/excursion stop
+
+[Install]
+WantedBy=swap.target

@@ -1,0 +1,202 @@
+[
+{
+"t": "Contact support",
+"k": "help email support contact human person bug report problem refund problem",
+"a": "Email main.doubleplay@gmail.com. Say what you were doing, what you expected and what happened, and add a screenshot if you can (Mercury+S snips part of the screen)."
+},
+{
+"t": "Buy a Mercury key",
+"k": "buy purchase price cost shop store key cash app payment order pro ultimate",
+"a": "Go to mercprojects.github.io/shop.html, add editions to the cart and check out. You get an order code. Send the exact amount to $RamonPascacio in Cash App with the code in the note. The keys appear on your order page once the payment is confirmed by hand (usually within a day) and are copied for you. Keep the order page's link: it's the only way back to your keys."
+},
+{
+"t": "Prices of each edition",
+"k": "price cost how much edition pro ultimate cs education pros dollars",
+"a": "Mercury 1 Pro $20, Mercury 1 Ultimate $100. Pro. but MORE Pro $30, Ult. For Pros $120. Pro. For CS $25, Ult. For CS $110. Pro. For Education $15, Ult. For Education $80. Every Home edition is free. Final Edit Ultimate is free on Mercury and $10 on Windows, macOS and Linux. Metallitor is free everywhere."
+},
+{
+"t": "Education editions",
+"k": "education edu school student teacher district k12 games steam blocked",
+"a": "Education editions are for US schools: at checkout you pick your state and your real school district. They can't install Steam or games (game packages, game launchers and Flathub's Game category are blocked)."
+},
+{
+"t": "Activate Mercury with a key",
+"k": "activate activation key product key license unlock pro ultimate edition enter",
+"a": "Open Settings > Activation and type the key (XXXX-XXXX-XXXX). Activation needs the internet once. Each key works on one PC; the same PC can use it again after a reinstall."
+},
+{
+"t": "My key says it isn't valid",
+"k": "key invalid not valid wrong key used already another pc my key problem error fails activation failed problem",
+"a": "Check for typos: keys never use 0, O, 1 or I. Connect to the internet, since keys bought recently are checked online. \"Already used on another PC\" means the key is bound to a different computer. If it still fails, email main.doubleplay@gmail.com with your order code."
+},
+{
+"t": "Update Mercury",
+"k": "update upgrade new version patch software update notification",
+"a": "Mercury checks every 6 hours and shows a notification with Update now and Later. You can also open Settings > Updates and press Install updates, or type update system in Terminal. A restore point is made first, and the Hermes kernel is pinned so an update can't replace it. Settings > Recovery can undo the last Mercury update."
+},
+{
+"t": "Install apps",
+"k": "install app application program software download store get add",
+"a": "Open the Application Store and search, or type install followed by the app's name in Terminal (for example install firefox). Double-clicking a .deb, .rpm, Flatpak or AppImage file opens App Installer. Windows .exe programs run through Wine, and Intel Mac apps (.dmg or .app) through Darling."
+},
+{
+"t": "Run Windows apps",
+"k": "windows exe wine program msi game launcher",
+"a": "Double-click the .exe or .msi, or install it from the Application Store. Mercury runs it with Wine in its own window like any other app. Programs that need a Windows kernel driver (some anti-cheat) can't run."
+},
+{
+"t": "Run Mac apps",
+"k": "mac macos dmg app darling apple",
+"a": "Open the .dmg or .app with App Installer. Mercury copies the app into Darling and adds it to your apps. Apps built only for Apple Silicon (arm64) can't run on a PC; Intel or Universal apps can."
+},
+{
+"t": "Roblox and Roblox Studio",
+"k": "roblox studio sober vinegar play game",
+"a": "Type install roblox for Roblox (it uses Sober) or install roblox studio for Roblox Studio (it uses Vinegar). When a website opens a Roblox or Roblox Studio link, Quicksilver asks, then hands it to that app. Education editions block both."
+},
+{
+"t": "Steam and games",
+"k": "steam games gaming proton",
+"a": "Type install steam or get it from the Application Store. Steam's Proton runs most Windows games. Education editions can't install Steam or games."
+},
+{
+"t": "Move files and apps from your old computer",
+"k": "transfer migrate old computer move files apps sessions data windows",
+"a": "During setup, the Your files step copies your documents, pictures and app data. It also finds apps that weren't installed from an official store (for example Claude or Sober), copies them and adds them to your apps, and reinstalls the rest from their real sources."
+},
+{
+"t": "Keyboard shortcuts",
+"k": "shortcut keyboard hotkey keys super mercury key",
+"a": "Tap Mercury: Start. Mercury+Space: search everything. Mercury+E: Files. Mercury+T: Terminal. Mercury+A: Mercury Assistant. Mercury+S: snip part of the screen. Print: Screenshot Tool. Mercury+L: lock. Ctrl+Shift+Esc: Task Manager. Ctrl+Up, F3 or Mercury+Tab: see all windows. Mercury+arrows: snap a window. Mercury+G: tiling on or off. Mercury+D / Mercury+Shift+D: next / previous desk. Ctrl+Print or Mercury+Alt+R: start or stop recording the screen. Ctrl+Alt+Print: save the last moments (Instant Replay, Ultimate)."
+},
+{
+"t": "Take a screenshot",
+"k": "screenshot screen shot capture snip picture print screen",
+"a": "Press Mercury+S to snip an area, Print for the Screenshot Tool, or ask me to take a screenshot. Screenshots go to Pictures/Screenshots and the clipboard."
+},
+{
+"t": "Record the screen",
+"k": "record screen recording video capture instant replay clip",
+"a": "Ctrl+Print (or Mercury+Alt+R) starts and stops recording. Screen recording needs Pro or Ultimate. On Ultimate, Ctrl+Alt+Print saves the last moments with Instant Replay."
+},
+{
+"t": "Timers and reminders",
+"k": "timer reminder alarm remind countdown",
+"a": "Ask me: set a timer for 10 minutes, or remind me in 1 hour to stretch. The notch at the top counts it down and a notification tells you when it's done."
+},
+{
+"t": "Desks and tiling",
+"k": "desk desktop virtual workspace tiling tile split windows snap",
+"a": "Click a desk number under Start or press Mercury+D to switch desks. Mercury+G turns tiling on, so new windows share the screen. Mercury+arrows snap one window to a side."
+},
+{
+"t": "Restart into Windows or another system",
+"k": "restart into windows dual boot other os boot linux",
+"a": "Choose Restart from the power menu. If another system is installed, the dialog offers Restart into it by name and drive (for example Windows or Linux on a Samsung SSD). The restart after that comes back to Mercury."
+},
+{
+"t": "Wi-Fi or internet not working",
+"k": "wifi wi-fi internet network offline connection ethernet problem",
+"a": "Open Settings > Network and pick your network. If it's listed but won't connect, forget it and join again with the password. Restarting the router fixes most \"connected, no internet\" cases. Email support if no networks show at all, and include the PC model."
+},
+{
+"t": "No sound or wrong speakers",
+"k": "sound audio speakers headphones volume mute hdmi no sound problem",
+"a": "Open Settings > Sound and choose the right output (HDMI, speakers or headphones), then check the volume. If HDMI sound goes bad after sleep, unplug and replug the cable or restart."
+},
+{
+"t": "Display, scale and multiple monitors",
+"k": "display screen monitor resolution scale refresh rate hz rotate second monitor",
+"a": "Settings > Display sets resolution, refresh rate, scale and rotation, and arranges more than one monitor. If a monitor goes black, check its cable first."
+},
+{
+"t": "Bluetooth",
+"k": "bluetooth pair headphones mouse keyboard controller",
+"a": "Open Settings > Bluetooth, put the device in pairing mode and pick it from the list."
+},
+{
+"t": "Back up and restore",
+"k": "backup back up time machine restore files snapshot recover deleted",
+"a": "Settings > Time Machine keeps backups of your files. Click a backup to browse it, or right-click to restore everything from it. Deleted files go to the Recycle Bin first, and undo in Terminal reverses the last file change."
+},
+{
+"t": "Recovery and restore points",
+"k": "recovery restore point broken fix boot reset factory",
+"a": "Settings > Recovery lists restore points (one is made before every update) and can put the system back. Factory reset is there too. If Mercury won't start, the boot menu has a recovery option."
+},
+{
+"t": "Mercury is slow or an app froze",
+"k": "slow frozen freeze not responding lag task manager kill close app problem",
+"a": "Press Ctrl+Shift+Esc for Task Manager, select the app and end it. In Terminal, end firefox closes an app politely and kill firefox forces it. Settings > Storage shows what fills the drive."
+},
+{
+"t": "Terminal and Herminical",
+"k": "terminal command line herminical commands plain english shell",
+"a": "Mercury's Terminal understands plain-English commands (Herminical) as well as normal Linux commands. Try help, search commands, install firefox, show files, disk usage or update system. Dangerous commands ask first and say exactly what they removed."
+},
+{
+"t": "Admin and god mode in Terminal",
+"k": "admin sudo root limitless godmode permission password",
+"a": "Type limitless (or admin) to run the next commands as administrator; it asks for your password. mortal goes back to normal. godmode is the highest level and is only for things like the deepest file removal tiers."
+},
+{
+"t": "Final Edit Ultimate",
+"k": "final edit video editor editing timeline export cut",
+"a": "Final Edit Ultimate is Mercury's video editor: media bin, viewer, inspector and a timeline with colour grading, titles, transitions, speed changes and audio levels. Space plays, S or B splits, Delete removes, Shift+Delete ripple-deletes, Ctrl+Z / Ctrl+Y undo and redo, Ctrl+S saves a .fep project. Export writes H.264 video with AAC audio. It's free on Mercury and $10 on Windows, macOS and Linux."
+},
+{
+"t": "Metallitor",
+"k": "metallitor ide code editor programming coding visual studio",
+"a": "Metallitor is Mercury's code editor (an IDE). It completes code, underlines errors as you type, goes to a definition with F12, renames with F2, formats with Ctrl+Shift+I and jumps to the next problem with F8, using the same language servers as VS Code (Python, C, C++, Rust, Go, JavaScript, TypeScript, Java, C# and more). New project templates include Mercury Metal apps and servers. It's free everywhere."
+},
+{
+"t": "Mercury Metal",
+"k": "metal language programming code script server web page metal file",
+"a": "Mercury Metal is Mercury's programming language, simple like Herminical but able to do scripts, shells, web pages and servers. metal file.metal runs a program, metal on its own opens an interactive prompt, metal format tidies a file, metal check finds mistakes and metal build makes one file you can run elsewhere. It has classes, typed variables, lists and maps, try/catch, imports (use \"file.metal\") and a standard library (math, text, files, json, time, web, system)."
+},
+{
+"t": "Quicksilver",
+"k": "quicksilver browser web internet extensions",
+"a": "Quicksilver is Mercury's web browser, also on Windows, macOS, Linux, iPhone and Android. Links meant for another app (Roblox, mail, Steam) open in that app after you say yes. Downloads: mercprojects.github.io."
+},
+{
+"t": "Cinnabar",
+"k": "cinnabar office docs sheets slides forms classroom drive mail",
+"a": "Cinnabar is the office suite: Docs, Sheets, Slides, Forms, Classroom, Drive, Calendar, Chat and more, in Quicksilver or as apps on Mercury. Sign in with a Cinnabar username; it doesn't ask for an email address."
+},
+{
+"t": "Mercury editions",
+"k": "edition home pro ultimate difference compare which",
+"a": "Home is free. Pro adds screen recording, the app sandbox, more desks and a bigger Mercury Assistant model. Ultimate adds Instant Replay, the offline sandbox and the largest assistant model this PC can run. The Pros, CS and Education families add apps for that kind of work."
+},
+{
+"t": "Mercury Assistant",
+"k": "assistant ai chat ask private offline model",
+"a": "I run on this computer, even offline, and nothing you type leaves it. I can answer questions about Mercury, do sums, set timers, take screenshots, lock the screen, turn tiling on and off, open apps and open Settings pages. Press Mercury+A or click the tray."
+},
+{
+"t": "Privacy",
+"k": "privacy tracking data telemetry camera microphone location",
+"a": "Mercury sends no telemetry. Settings > Privacy controls which apps can use the camera, microphone and location. Mercury Assistant runs offline on this computer."
+},
+{
+"t": "Storage full",
+"k": "storage disk full space delete clean problem",
+"a": "Settings > Storage shows what uses space. Empty the Recycle Bin (empty recycle bin in Terminal) and uninstall apps you don't use from the Application Store."
+},
+{
+"t": "iPhone and Android",
+"k": "iphone ipad android phone mobile ios apk ipa sideload",
+"a": "Quicksilver and Cinnabar have iPhone (.ipa) and Android (.apk) builds on mercprojects.github.io. An iPhone app is installed with a sideloading tool and your Apple ID; plugging the iPhone into Mercury works for that."
+},
+{
+"t": "Power, sleep and battery",
+"k": "power sleep battery hibernate shut down restart",
+"a": "Settings > Power sets when the PC sleeps and shows the battery. Mercury warns at 20% and 10% battery."
+},
+{
+"t": "Accessibility",
+"k": "accessibility screen reader text size bigger sticky keys transparency",
+"a": "Settings > Accessibility changes the text size, installs and starts the Orca screen reader, turns on sticky keys, and can reduce the glass transparency."
+}
+]

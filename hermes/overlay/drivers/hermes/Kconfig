@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0
+config HERMES
+	bool "Hermes kernel core (Mercury 1 Trident)"
+	depends on (X86_64 || ARM64) && PROC_FS
+	default y
+	help
+	  The Mercury-specific core of the Hermes kernel: the Mercury System
+	  Interface syscall gate, the six-tier process termination engine,
+	  kernel-enforced Godmode, the Hermes event log, boot modes and the
+	  /proc/hermes interface.

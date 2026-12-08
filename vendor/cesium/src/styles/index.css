@@ -1,0 +1,170 @@
+@import 'tailwindcss';
+
+@theme {
+  /* Mercury Sans is used when it's installed on the device; Figtree (bundled, open licence) is the close match otherwise. */
+  --font-sans: 'Mercury Sans', 'Figtree', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --color-ink: #000000;
+  --color-panel: #1a1210;
+  --color-panel-2: #241815;
+  --color-line: #b9b9c4;
+  --color-muted: #a99893;
+  --color-cs: #c92a16;
+  --color-cs-bright: #e2361f;
+  --color-cs-soft: #ff9b7e;
+  --color-cs-deep: #8e1407;
+  --color-good: #22c55e;
+  --color-bad: #ef4444;
+  --color-warn: #f59e0b;
+  --color-gold: #fbbf24;
+
+  --animate-pop: pop 0.22s ease-out both;
+  --animate-float: float 4s ease-in-out infinite;
+  --animate-shake: shake 0.3s ease-in-out;
+  --animate-fade-up: fade-up 0.35s ease-out both;
+  --animate-spin-slow: spin 8s linear infinite;
+
+  @keyframes pop {
+    0% { transform: scale(0.97); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+  }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-4px); }
+    40%, 80% { transform: translateX(4px); }
+  }
+  @keyframes fade-up {
+    0% { transform: translateY(6px); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+}
+
+@layer base {
+  :root {
+    /* Height of the visible app in CSS px. On desktops the whole app is scaled to fit
+       the screen (see lib/fit.ts), so this is set from JS; elsewhere it's the viewport. */
+    --app-h: 100dvh;
+  }
+  html {
+    color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-ink text-white font-sans antialiased;
+    min-height: var(--app-h);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-cs-soft);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+  input,
+  textarea,
+  select {
+    @apply bg-transparent;
+  }
+  ::selection {
+    background: var(--color-cs-bright);
+    color: white;
+  }
+}
+
+/* Reusable component utilities (Tailwind v4 @utility so they can be @applied and take variants) */
+@utility dotted-h {
+  border-top: 2px dotted rgba(255, 255, 255, 0.4);
+}
+
+@utility dotted-v {
+  border-left: 2px dotted rgba(255, 255, 255, 0.4);
+}
+
+@utility dotted-under {
+  border-bottom: 2px dotted rgba(255, 255, 255, 0.5);
+}
+
+@utility nav-link {
+  @apply underline underline-offset-[5px] decoration-1 decoration-white/40 text-white/90 hover:text-white hover:decoration-white transition-colors;
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 font-semibold transition
+    disabled:opacity-50 disabled:cursor-not-allowed select-none;
+}
+
+@utility btn-primary {
+  @apply btn bg-cs text-white hover:bg-cs-bright;
+}
+
+@utility btn-ghost {
+  @apply btn border border-white/25 text-white hover:border-white/60 hover:bg-white/5;
+}
+
+@utility btn-danger {
+  @apply btn bg-red-600 text-white hover:bg-red-500;
+}
+
+@utility btn-good {
+  @apply btn bg-green-600 text-white hover:bg-green-500;
+}
+
+@utility btn-sm {
+  @apply px-3 py-1.5 text-sm rounded-md;
+}
+
+@utility field {
+  @apply w-full rounded-lg border border-white/20 bg-black/60 px-4 py-2.5 text-white placeholder:text-muted
+    focus:border-cs-soft focus:outline-none transition;
+}
+
+@utility field-dotted {
+  @apply bg-transparent border-0 border-b-2 border-dotted border-white/60 px-1 py-1 text-white
+    focus:outline-none focus:border-cs-soft placeholder:text-white/30;
+}
+
+@utility label {
+  @apply block text-sm font-semibold text-white/80 mb-1.5;
+}
+
+@utility card {
+  @apply rounded-lg border border-white/12 bg-panel;
+}
+
+@utility purple-bar {
+  @apply flex items-center justify-center bg-cs px-4 py-3 text-center font-semibold uppercase tracking-wide
+    text-white transition hover:bg-cs-bright;
+}
+
+@utility tile-outline {
+  @apply flex items-center justify-center border border-white/40 bg-black/40 transition
+    hover:border-white hover:bg-white/5;
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(166, 139, 255, 0.5) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Keeps Merloader's copy of Hermes current: Merloader boots \EFI\mercury\vmlinuz and initrd.img from the EFI partition.
+# Args: <kernel version> <image path>. Only Hermes kernels are copied (Mercury never boots any other kernel).
+V="$1"; E=/boot/efi/EFI/mercury
+case "$V" in *hermes*) ;; *) exit 0;; esac
+[ -d "$E" ] || exit 0
+[ -f "/boot/vmlinuz-$V" ] && cp "/boot/vmlinuz-$V" "$E/vmlinuz.new" && mv "$E/vmlinuz.new" "$E/vmlinuz"
+[ -f "/boot/initrd.img-$V" ] && cp "/boot/initrd.img-$V" "$E/initrd.img.new" && mv "$E/initrd.img.new" "$E/initrd.img"
+sync; exit 0

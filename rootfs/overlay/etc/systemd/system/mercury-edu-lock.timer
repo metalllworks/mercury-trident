@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh the Education edition's game block weekly
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=7d
+Persistent=true
+
+[Install]
+WantedBy=timers.target

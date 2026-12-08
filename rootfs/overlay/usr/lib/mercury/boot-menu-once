@@ -1,0 +1,6 @@
+#!/bin/sh
+# Shows Merloader's boot menu at the next restart only (EFI variable MerloaderShowMenu, cleared by Merloader).
+V=/sys/firmware/efi/efivars/MerloaderShowMenu-6d657263-7572-7931-7472-6964656e7401
+[ -d /sys/firmware/efi/efivars ] || { echo "This computer didn't start through UEFI, so there's no Merloader menu to show." >&2; exit 1; }
+[ -e "$V" ] && chattr -i "$V" 2>/dev/null
+printf '\007\000\000\000\001\000\000\000' > "$V"

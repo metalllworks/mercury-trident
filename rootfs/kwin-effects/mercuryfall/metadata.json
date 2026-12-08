@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Mercury"
+            }
+        ],
+        "Category": "Appearance",
+        "Description": "Closed windows break into pieces that fall to the bottom of the screen, then fade away",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Mercury Fall Apart"
+    },
+    "X-KDE-Ordering": 60
+}

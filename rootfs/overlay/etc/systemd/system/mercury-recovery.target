@@ -1,0 +1,5 @@
+[Unit]
+Description=Mercury Recovery
+Requires=basic.target mercury-recovery.service
+After=basic.target
+AllowIsolate=yes

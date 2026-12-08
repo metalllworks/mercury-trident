@@ -1,0 +1,4 @@
+// Setup and the desktop can join Wi-Fi without an administrator prompt, for whoever sits at this computer (not remote logins).
+polkit.addRule(function (action, subject) {
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 && subject.local && subject.active) return polkit.Result.YES;
+});

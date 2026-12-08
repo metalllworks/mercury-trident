@@ -1,0 +1,23 @@
+#!/usr/bin/python3
+"""Erase All Content and Settings: removes every account and its files, then restarts into setup like a new computer.
+Mercury itself and the apps installed for everyone stay. Run as root with the word ERASE, which the user typed."""
+import os, pwd, shutil, subprocess, sys
+if os.geteuid() != 0 or sys.argv[1:] != ["ERASE"]: print("Usage (as root): factory-reset ERASE", file=sys.stderr); sys.exit(2)
+if os.path.exists("/etc/mercury/live"): print("This is the install media, not an installed Mercury.", file=sys.stderr); sys.exit(1)
+if not os.environ.get("INVOCATION_ID"):   # its own system unit: signing the user out below must not end the reset halfway
+    os.execv("/usr/bin/systemd-run", ["systemd-run", "--quiet", "--collect", "--unit=mercury-factory-reset", "--setenv=MERCURY_RESET=1", sys.argv[0], "ERASE"])
+for p in pwd.getpwall():
+    if 1000 <= p.pw_uid < 60000 and p.pw_name != "oobe":
+        subprocess.run(["loginctl", "terminate-user", p.pw_name], capture_output=True)
+        subprocess.run(["pkill", "-KILL", "-u", p.pw_name], capture_output=True)
+        r = subprocess.run(["deluser", "--quiet", "--remove-home", p.pw_name], capture_output=True, text=True)
+        if r.returncode: print(f"Couldn't remove {p.pw_name}: {r.stderr.strip()}", file=sys.stderr); sys.exit(1)
+for d in ("/var/lib/mercury/restore-points", "/var/lib/AccountsService/icons", "/var/lib/AccountsService/users"): shutil.rmtree(d, ignore_errors=True)
+for f in ("/etc/lightdm/lightdm.conf.d/60-first-login.conf",):
+    if os.path.exists(f): os.unlink(f)
+F = "/usr/share/mercury/firstboot"   # pristine copies of setup's own files, which finishing setup deletes
+shutil.copy(f"{F}/50-oobe.conf", "/etc/lightdm/lightdm.conf.d/50-oobe.conf"); shutil.copy(f"{F}/mercury-oobe", "/etc/sudoers.d/mercury-oobe"); os.chmod("/etc/sudoers.d/mercury-oobe", 0o440)
+subprocess.run(["usermod", "-U", "oobe"]); subprocess.run(["passwd", "-d", "oobe"], capture_output=True)
+shutil.rmtree("/var/lib/oobe", ignore_errors=True); subprocess.run(["mkhomedir_helper", "oobe"], capture_output=True); os.makedirs("/var/lib/oobe", exist_ok=True); shutil.chown("/var/lib/oobe", "oobe", "oobe")
+with open("/etc/mercury/state", "w") as f: f.write("firstboot\n")
+os.sync(); subprocess.Popen(["systemctl", "reboot"])

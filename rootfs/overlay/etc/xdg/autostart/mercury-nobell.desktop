@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=No system beep
+Exec=xset b off
+NoDisplay=true

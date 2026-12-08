@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Mercury"
+            }
+        ],
+        "Category": "Appearance",
+        "Description": "Windows pour out of the dock like a genie when they open, and back into it when they close or minimise. Switching desks pours one desk into its number and the next one out.",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Mercury Lamp"
+    },
+    "X-KDE-Ordering": 55
+}

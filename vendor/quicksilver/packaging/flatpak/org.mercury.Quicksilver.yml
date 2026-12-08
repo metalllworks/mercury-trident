@@ -1,0 +1,19 @@
+app-id: org.mercury.Quicksilver
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+command: quicksilver
+finish-args: [--share=network, --share=ipc, --socket=x11, --socket=wayland, --socket=pulseaudio, --device=dri, --filesystem=xdg-download, --talk-name=org.freedesktop.secrets, --talk-name=org.freedesktop.Notifications]
+modules:
+  - name: quicksilver
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/share/quicksilver/app /app/bin && cp -r quicksilver.py extensions.py sync.py updater.py ext style.css ui branding /app/share/quicksilver/app/
+      - mkdir -p /app/share/quicksilver/app/cinnabar && cp -r cinnabar/web /app/share/quicksilver/app/cinnabar/
+      - printf '#!/bin/sh\nexec python3 /app/share/quicksilver/app/quicksilver.py "$@"\n' > /app/bin/quicksilver && chmod 755 /app/bin/quicksilver
+      - sed 's#@BIN@#quicksilver#g; s#^Icon=.*#Icon=org.mercury.Quicksilver#' branding/quicksilver.desktop.in > org.mercury.Quicksilver.desktop && install -Dm644 org.mercury.Quicksilver.desktop /app/share/applications/org.mercury.Quicksilver.desktop
+      - install -Dm644 branding/quicksilver.svg /app/share/icons/hicolor/scalable/apps/org.mercury.Quicksilver.svg
+      - for s in 16 32 48 64 128 256; do install -Dm644 branding/quicksilver-$s.png /app/share/icons/hicolor/${s}x${s}/apps/org.mercury.Quicksilver.png; done
+    sources:
+      - type: dir
+        path: ../../vendor/quicksilver

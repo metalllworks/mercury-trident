@@ -1,0 +1,95 @@
+#!/usr/bin/python3
+"""Mercury system updates from Cinnabar.  cinnabar-update check | apply | --selftest
+An update is only installed if it is signed by the key in /usr/share/mercury/update-pubkey and its download matches the signed checksum.
+Before installing, every file it would replace is saved, so "revert last update" puts them back."""
+import base64, hashlib, io, json, os, re, sys, tarfile, time, urllib.request
+PUB = "/usr/share/mercury/update-pubkey"; VER = "/etc/mercury/version"; STATE = "/var/lib/mercury/updates"
+CB_JS = "/usr/lib/quicksilver/cinnabar/web/lib/cinnabar.js"
+
+def die(m, c=1): print(m, file=sys.stderr); sys.exit(c)
+def vtuple(v): return tuple(int(x) for x in re.findall(r"\d+", v)) or (0,)
+def current():
+    try: return open(VER).read().strip()
+    except OSError: return "1.0"
+def server():
+    t = open(CB_JS).read()
+    return re.search(r"url:\s*['\"]([^'\"]+)", t).group(1).rstrip("/"), re.search(r"key:\s*['\"]([^'\"]+)", t).group(1)
+def canonical(m): return json.dumps({k: m[k] for k in ("version", "url", "sha256", "size", "notes")}, sort_keys=True, separators=(",", ":")).encode()
+def verify(m, pub_b64):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    from cryptography.exceptions import InvalidSignature
+    try: Ed25519PublicKey.from_public_bytes(base64.b64decode(pub_b64)).verify(base64.b64decode(m["signature"]), canonical(m)); return True
+    except (InvalidSignature, ValueError, KeyError): return False
+def latest():
+    if not os.path.exists(PUB): die("Cinnabar updates aren't set up on this computer yet (no publisher key).", 3)
+    url, anon = server()
+    if not url.lower().startswith("https://"): die("The update server isn't using HTTPS. Nothing was checked.", 3)
+    rq = urllib.request.Request(f"{url}/rest/v1/mercury_updates?select=*&order=created_at.desc&limit=1", headers={"apikey": anon, "Authorization": f"Bearer {anon}"})
+    rows = json.load(urllib.request.urlopen(rq, timeout=20))
+    if not rows: return None
+    m = rows[0]
+    if not verify(m, open(PUB).read().strip()): die("The newest update on Cinnabar isn't signed by Mercury's publisher. It was ignored.", 4)
+    return m
+def safe_members(t):
+    for i in t.getmembers():
+        n = os.path.normpath(i.name)
+        if n.startswith(("/", "..")) or i.islnk() or i.issym() or i.isdev():   # plain files and folders only
+            die(f"The update has an unsafe entry ({i.name}). Nothing was installed.", 5)
+        if not n.startswith(("usr/", "etc/")): die(f"The update tries to change {i.name}, outside the system folders. Nothing was installed.", 5)
+        yield i
+def apply():
+    if os.geteuid(): die("Installing an update needs administrator rights.", 2)
+    m = latest()
+    if not m or vtuple(m["version"]) <= vtuple(current()): print(f"Mercury {current()} is up to date."); return
+    if not str(m["url"]).lower().startswith("https://"): die("The update isn't served over HTTPS. Nothing was installed.", 4)
+    install(m, urllib.request.urlopen(m["url"], timeout=600).read(int(m["size"]) + 1))   # never more than the signed size
+def apply_file():
+    """Offline: cinnabar-update apply-file <update.tar.gz.json> <update.tar.gz> from a USB stick. Same signature and checksum checks."""
+    if os.geteuid(): die("Installing an update needs administrator rights.", 2)
+    if len(sys.argv) < 4 or not os.path.exists(PUB): die("Usage: cinnabar-update apply-file <update.json> <update.tar.gz>", 2)
+    m = json.load(open(sys.argv[2]))
+    if not verify(m, open(PUB).read().strip()): die("That update isn't signed by Mercury's publisher. Nothing was installed.", 4)
+    install(m, open(sys.argv[3], "rb").read(int(m["size"]) + 1))
+def install(m, data):
+    os.umask(0o077)   # the saved copies of replaced system files stay root-only
+    if hashlib.sha256(data).hexdigest() != m["sha256"] or len(data) != m["size"]: die("The download doesn't match the signed update. Nothing was installed.", 4)
+    t = tarfile.open(fileobj=io.BytesIO(data)); members = list(safe_members(t))
+    d = os.path.join(STATE, time.strftime("%Y%m%d-%H%M%S") + "-" + re.sub(r"[^\w.]", "", m["version"])); os.makedirs(d, mode=0o700, exist_ok=True)
+    # Saved first: the files this update replaces, and which ones are new (revert deletes those).
+    with tarfile.open(os.path.join(d, "replaced.tar.gz"), "w:gz") as b:
+        for i in members:
+            p = "/" + i.name
+            if os.path.lexists(p) and not os.path.isdir(p): b.add(p, arcname=i.name)
+    json.dump({"from": current(), "to": m["version"], "new": [i.name for i in members if not os.path.lexists("/" + i.name)]}, open(os.path.join(d, "info.json"), "w"))
+    t.extractall("/", members=members, filter="data" if hasattr(tarfile, "data_filter") else None)
+    open(VER, "w").write(m["version"] + "\n")
+    subprocess_run(["python3", "-m", "compileall", "-q", "/usr/lib/python3/dist-packages/mercury", "/usr/lib/python3/dist-packages/trident"])
+    print(f"Installed Mercury {m['version']}. {m['notes']}".strip())
+def revert():
+    if os.geteuid(): die("Reverting an update needs administrator rights.", 2)
+    ds = sorted(x for x in os.listdir(STATE) if os.path.isdir(os.path.join(STATE, x))) if os.path.isdir(STATE) else []
+    if not ds: die("No Cinnabar update has been installed, so there's nothing to revert.", 6)
+    d = os.path.join(STATE, ds[-1]); info = json.load(open(os.path.join(d, "info.json")))
+    for n in info["new"]:
+        p = "/" + n
+        if os.path.isfile(p) or os.path.islink(p): os.unlink(p)
+    with tarfile.open(os.path.join(d, "replaced.tar.gz")) as b: b.extractall("/", filter="data" if hasattr(tarfile, "data_filter") else None)
+    open(VER, "w").write(info["from"] + "\n"); os.rename(d, d + ".reverted"); print(f"Back to Mercury {info['from']}.")
+def subprocess_run(a):
+    import subprocess; subprocess.run(a, capture_output=True)
+def check():
+    m = latest()
+    if m and vtuple(m["version"]) > vtuple(current()): print(f"Mercury {m['version']} is available ({m['size'] // 1024} KB). {m['notes']}".strip()); sys.exit(10)
+    print(f"Mercury {current()} is up to date.")
+def selftest():
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives import serialization as S
+    k = Ed25519PrivateKey.generate(); pub = base64.b64encode(k.public_key().public_bytes(S.Encoding.Raw, S.PublicFormat.Raw)).decode()
+    m = {"version": "1.2", "url": "https://x/u.tar.gz", "sha256": "ab", "size": 5, "notes": "n"}; m["signature"] = base64.b64encode(k.sign(canonical(m))).decode()
+    assert verify(m, pub) and not verify({**m, "url": "https://evil/u.tar.gz"}, pub) and not verify({**m, "version": "9"}, pub)
+    other = base64.b64encode(Ed25519PrivateKey.generate().public_key().public_bytes(S.Encoding.Raw, S.PublicFormat.Raw)).decode(); assert not verify(m, other)
+    assert vtuple("1.10") > vtuple("1.9") and vtuple("1.0") < vtuple("1.0.1")
+    print("selftest ok")
+if __name__ == "__main__":
+    a = sys.argv[1:] or ["check"]
+    {"check": check, "apply": apply, "apply-file": apply_file, "revert": revert, "--selftest": selftest}.get(a[0], lambda: die(__doc__, 2))()

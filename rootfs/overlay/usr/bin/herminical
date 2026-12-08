@@ -1,0 +1,6 @@
+#!/usr/bin/python3
+"""Herminical as a command and a login shell: herminical -c "<sentence>" runs one line and exits; with nothing, the Herminical prompt."""
+import signal, sys
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+from mercury.shell import main
+sys.exit(main(["--herminical"] + [a for a in sys.argv[1:] if a not in ("-l", "--login")]) or 0)

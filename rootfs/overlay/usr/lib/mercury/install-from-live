@@ -1,0 +1,17 @@
+#!/usr/bin/python3
+"""Install Mercury from the live desktop. While trying Mercury, this computer's own drives are locked until restart,
+so installing restarts the USB straight into Mercury Setup."""
+import subprocess, sys
+from trident import aquatica as AQ
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+AQ.install()
+r = AQ.dialog(None, "Restart to install Mercury", "While you try Mercury, this computer's drives are locked so nothing can change them. "
+              "Mercury restarts into Setup, where you choose the drive to install on.\n\nAnything you saved in this live session will be lost.",
+              [("Cancel", "cancel"), ("Restart into Setup", "go")], icon="system-reboot-symbolic")
+if r != "go": sys.exit(0)
+p = subprocess.run(["sudo", "-n", "/usr/lib/mercury/setup-once"], capture_output=True, text=True)
+if p.returncode:
+    AQ.dialog(None, "Couldn't restart into Setup", (p.stderr.strip() or "Unknown error") + "\n\nRestart and choose “Mercury Setup” in the boot menu (Alt+V while starting).", [("OK", "ok")], danger=True); sys.exit(1)
+subprocess.run(["systemctl", "reboot"])

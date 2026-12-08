@@ -1,0 +1,4 @@
+#!/bin/sh
+# At a terminal, uname names the system the way it really is (Hermes, Mercury). Scripts and pipes get the
+# untouched answer from /usr/bin/uname, so build tools and installers that expect Linux keep working.
+if [ -t 1 ]; then /usr/bin/uname "$@" | sed -e 's#GNU/Linux#Mercury/Hermes#' -e 's/^Linux\b/Hermes/'; else exec /usr/bin/uname "$@"; fi

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Mercury Metal: metal file.metal | metal build file.metal | metal check file.metal
+exec python3 -m mercury.metal "$@"

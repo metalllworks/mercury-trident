@@ -1,0 +1,10 @@
+[Unit]
+Description=Time Machine: back up every hour
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

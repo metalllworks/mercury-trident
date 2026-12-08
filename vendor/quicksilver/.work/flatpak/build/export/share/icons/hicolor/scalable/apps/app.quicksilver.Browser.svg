@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="body" cx="0.38" cy="0.26" r="0.9">
+      <stop offset="0" stop-color="#fbfcfd"/>
+      <stop offset="0.22" stop-color="#d4dae1"/>
+      <stop offset="0.5" stop-color="#8d96a1"/>
+      <stop offset="0.78" stop-color="#3f454d"/>
+      <stop offset="1" stop-color="#1b1f24"/>
+    </radialGradient>
+    <radialGradient id="sky" cx="0.5" cy="0.0" r="0.75">
+      <stop offset="0.55" stop-color="#20252c" stop-opacity="0"/>
+      <stop offset="0.66" stop-color="#20252c" stop-opacity="0.7"/>
+      <stop offset="0.80" stop-color="#20252c" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#20252c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="floor" cx="0.5" cy="1.05" r="0.6">
+      <stop offset="0" stop-color="#eef3f8" stop-opacity="0.95"/>
+      <stop offset="0.45" stop-color="#c9d1da" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#c9d1da" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="shadow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#000" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="spec" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="0.55" stop-color="#fff" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="c"><path d="M122 40 C168 34 214 62 222 110 C229 150 214 178 220 198 C226 218 196 228 168 218 C148 211 136 222 110 222 C70 222 34 206 32 168 C30 140 48 126 46 100 C44 64 80 44 122 40 Z"/></clipPath>
+  </defs>
+  <ellipse cx="128" cy="226" rx="96" ry="13" fill="url(#shadow)"/>
+  <g clip-path="url(#c)">
+    <rect width="256" height="256" fill="url(#body)"/>
+    <rect width="256" height="256" fill="url(#sky)"/>
+    <rect width="256" height="256" fill="url(#floor)"/>
+  </g>
+  <path d="M122 40 C168 34 214 62 222 110 C229 150 214 178 220 198 C226 218 196 228 168 218 C148 211 136 222 110 222 C70 222 34 206 32 168 C30 140 48 126 46 100 C44 64 80 44 122 40 Z" fill="none" stroke="#14171b" stroke-opacity="0.45" stroke-width="1.5"/>
+  <ellipse cx="94" cy="80" rx="32" ry="15" transform="rotate(-30 94 80)" fill="url(#spec)"/>
+  <ellipse cx="148" cy="60" rx="10" ry="4.5" transform="rotate(-6 148 60)" fill="#fff" opacity="0.85"/>
+  <path d="M60 176 C78 200 120 208 156 200" fill="none" stroke="#fff" stroke-opacity="0.5" stroke-width="3" stroke-linecap="round"/>
+</svg>

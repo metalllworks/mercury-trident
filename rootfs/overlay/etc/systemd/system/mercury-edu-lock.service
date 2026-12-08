@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh the Education edition's game block
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStartPre=-/usr/bin/flatpak update --appstream --system
+ExecStart=/usr/lib/mercury/edu-lock flatpak

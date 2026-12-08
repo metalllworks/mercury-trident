@@ -1,0 +1,9 @@
+[Unit]
+Description=Time Machine backup of your home folder
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/mercury-timemachine backup
+Nice=19
+IOSchedulingClass=idle
+SuccessExitStatus=2 3

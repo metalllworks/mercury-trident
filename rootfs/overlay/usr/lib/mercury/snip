@@ -1,0 +1,15 @@
+#!/bin/sh
+# Snipping tool (Mercury+S or Ctrl+Shift+S): drag a box, or click a window, and the picture goes to the clipboard and Pictures/Screenshots.
+#   snip [area|full|window]
+d=$(xdg-user-dir PICTURES 2>/dev/null); [ -d "$d" ] || d="$HOME/Pictures"; d="$d/Screenshots"; mkdir -p "$d"
+f="$d/Screenshot $(date '+%Y-%m-%d %H-%M-%S').png"
+case "${1:-area}" in
+  area) maim -s -u -b 2 -c 0.04,0.52,1,0.9 "$f" ;;   # Esc or a right-click cancels
+  full) maim -u "$f" ;;
+  window) maim -u -i "$(xdotool getactivewindow)" "$f" ;;
+  *) echo "usage: snip [area|full|window]" >&2; exit 2 ;;
+esac || exit 0
+[ -s "$f" ] || exit 0
+xclip -selection clipboard -t image/png -i "$f" 2>/dev/null &
+notify-send -a "Screenshot" -i "$f" "Screenshot copied" "Saved to $f. Paste it anywhere with Ctrl+V." 2>/dev/null || true
+echo "$f"

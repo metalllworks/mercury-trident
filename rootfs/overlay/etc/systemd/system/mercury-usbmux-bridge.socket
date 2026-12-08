@@ -1,0 +1,10 @@
+[Unit]
+Description=iPhone and iPad connection for Windows apps
+Documentation=man:usbmuxd(8)
+
+[Socket]
+# Windows apps (iTunes, AltServer, Sideloadly) reach Apple Mobile Device Service here; Linux's usbmuxd answers instead.
+ListenStream=127.0.0.1:27015
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,122 @@
+#!/usr/bin/python3
+"""The only privileged actions setup and the lock screen can request, through sudo with a fixed rule. Each one validates its own input."""
+import json, os, pwd, re, shutil, subprocess, sys
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+from mercury import accounts
+op = sys.argv[1] if len(sys.argv) > 1 else ""
+caller = os.environ.get("SUDO_USER", "")
+def state(): 
+    try: return open("/etc/mercury/state").read().strip()
+    except OSError: return ""
+def die(m): print(m, file=sys.stderr); sys.exit(1)
+if op in ("first-user", "add-user"):
+    name, full = sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else ""; pw = sys.stdin.readline().rstrip("\n")
+    # Only the very first account on a machine in setup is an administrator. Add User at the lock screen can't make one.
+    admin = op == "first-user" and state() == "firstboot" and not any(1000 <= p.pw_uid < 60000 and p.pw_name != "oobe" for p in pwd.getpwall())
+    if op == "first-user" and state() != "firstboot": die("Setup has already finished.")
+    try: accounts.create_local_user(name, pw, admin=admin, full_name=full)
+    except Exception as e: die(getattr(e, "message", str(e)))
+    print("ok")
+elif op == "save-cinnabar":
+    name = sys.argv[2]; u = pwd.getpwnam(name); d = json.load(sys.stdin); p = os.path.join(u.pw_dir, ".config/mercury/cinnabar-session.json"); os.makedirs(os.path.dirname(p), exist_ok=True); accounts.save_session(d, p)
+    for x in (os.path.dirname(os.path.dirname(p)), os.path.dirname(p), p): os.chown(x, u.pw_uid, u.pw_gid)
+elif op == "save-assistant":   # personality and voice picked in setup, into the new account's own config
+    name = sys.argv[2]; u = pwd.getpwnam(name); d = json.load(sys.stdin)
+    if not 1000 <= u.pw_uid < 60000 or name == "oobe": die("Only a person's own account gets assistant settings.")
+    c = {"personality": d.get("personality") if d.get("personality") in ("friendly", "professional", "playful", "calm") else "friendly", "voice": d.get("voice") if d.get("voice") in ("amy", "ryan", "off") else "off"}
+    p = os.path.join(u.pw_dir, ".config/mercury/assistant.json"); os.makedirs(os.path.dirname(p), exist_ok=True)
+    try: c = {**json.load(open(p)), **c}
+    except (OSError, ValueError): pass
+    with open(p + ".tmp", "w") as f: json.dump(c, f)
+    os.replace(p + ".tmp", p)
+    for x in (os.path.dirname(os.path.dirname(p)), os.path.dirname(p), p): os.chown(x, u.pw_uid, u.pw_gid)
+elif op == "take-transfer":   # files copied in setup's "Bring your stuff over", staged in the setup user's home, handed to the new account
+    if state() != "firstboot": die("Setup has already finished.")
+    name = sys.argv[2]; u = pwd.getpwnam(name); src = "/var/lib/oobe/transfer"
+    if not 1000 <= u.pw_uid < 60000 or name == "oobe": die("Only a person's own account gets transferred files.")
+    if not os.path.isdir(src) or os.path.islink(src): sys.exit(0)
+    for root, dirs, files in os.walk(src):   # the staging area is writable by the setup user: never carry links across
+        for n in dirs + files:
+            f = os.path.join(root, n)
+            if os.path.islink(f) or not (os.path.isfile(f) or os.path.isdir(f)):
+                os.unlink(f)
+                if n in dirs: dirs.remove(n)
+    def move(a, b):
+        if os.path.isdir(a) and os.path.isdir(b) and not os.path.islink(b):
+            for n in os.listdir(a): move(os.path.join(a, n), os.path.join(b, n))
+            os.rmdir(a); return
+        t, i = b, 2
+        while os.path.lexists(t): t = f"{b} ({i})"; i += 1
+        shutil.move(a, t)
+        for root, dirs, files in os.walk(t) if os.path.isdir(t) else [(os.path.dirname(t), [], [os.path.basename(t)])]:
+            for n in dirs + files: os.lchown(os.path.join(root, n), u.pw_uid, u.pw_gid)
+        os.lchown(t, u.pw_uid, u.pw_gid)
+    ap = os.path.join(src, ".mercury-apps.json")   # apps found on the old system: only names from Mercury's own catalog go on
+    if os.path.isfile(ap):
+        from mercury.mpm import FRIENDLY
+        try: keys = [k for k in json.load(open(ap)) if isinstance(k, str) and (k in FRIENDLY or re.fullmatch(r"[A-Za-z][\w-]*(\.[A-Za-z0-9_-]+){2,}", k))]   # or any Flathub ID
+        except (OSError, ValueError): keys = []
+        os.unlink(ap); os.makedirs("/var/lib/mercury", exist_ok=True)
+        with open("/var/lib/mercury/transfer-apps.json", "w") as f: json.dump({"user": name, "apps": keys}, f)
+    for n in os.listdir(src): move(os.path.join(src, n), os.path.join(u.pw_dir, n))
+    apps = os.path.join(u.pw_dir, ".local/share/applications")   # apps carried over as folders point at the new home
+    for n in os.listdir(apps) if os.path.isdir(apps) else []:
+        f = os.path.join(apps, n)
+        if n.startswith("mercury-carried-") and os.path.isfile(f) and not os.path.islink(f):
+            txt = open(f).read()
+            if "@HOME@" in txt: open(f, "w").write(txt.replace("@HOME@", u.pw_dir))
+    print("ok")
+elif op == "redeem":   # setup's Activation: the key on stdin, bound to this PC before anything is installed
+    if state() != "firstboot" and not os.path.exists("/etc/mercury/live"): die("Setup has already finished.")
+    os.execv("/usr/lib/mercury/activate", ["activate", "--redeem-only"])
+elif op in ("transfer-scan", "transfer-copy", "transfer-done"):   # setup's "Your files" page: read-only mounts, copies staged for the new account
+    if state() != "firstboot" and not os.path.exists("/etc/mercury/live"): die("Setup has already finished.")
+    os.execv("/usr/bin/python3", ["python3", "-m", "trident.transfer", op.split("-")[1]])
+elif op == "install-apps":
+    if state() != "firstboot": die("Setup has already finished.")
+    # Its own system service: leaving setup early can't kill apt halfway through. --pipe keeps progress flowing to the screen.
+    os.execv("/usr/bin/systemd-run", ["systemd-run", "--quiet", "--pipe", "--wait", "--collect", "--unit=mercury-first-apps", "/usr/bin/python3", "/usr/lib/mercury/install-apps"])
+elif op == "install-drivers":   # setup's Drivers page: package names on stdin, only ones trident.hardware offers
+    if state() != "firstboot": die("Setup has already finished.")
+    from trident.hardware import DRIVER_PKGS
+    pk = [x for x in json.loads(sys.stdin.readline() or "[]") if isinstance(x, str) and x in DRIVER_PKGS]
+    if not pk: die("Nothing to install.")
+    env = dict(os.environ, DEBIAN_FRONTEND="noninteractive"); A = ["-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"]
+    print("PROGRESS 3 Refreshing the software list", flush=True); subprocess.run(["apt-get", *A, "update", "-qq"], capture_output=True, timeout=600)
+    a = subprocess.Popen(["systemd-run", "--quiet", "--pipe", "--wait", "--collect", "--unit=mercury-drivers", "-E", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-y", *A, "-o", "APT::Status-Fd=1", "install", *pk], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
+    for l in a.stdout:
+        f = l.split(":", 3)
+        if f[0] in ("dlstatus", "pmstatus") and len(f) >= 4:
+            try: print(f"PROGRESS {5 + int(float(f[2]) * (.4 if f[0] == 'dlstatus' else .55)) + (0 if f[0] == 'dlstatus' else 40)} {f[3].strip()[:90]}", flush=True)
+            except ValueError: pass
+    sys.exit(a.wait())
+elif op == "finish-firstboot":
+    if state() != "firstboot": die("Setup has already finished.")
+    open("/etc/mercury/state", "w").write("ready\n"); name = sys.argv[2] if len(sys.argv) > 2 else ""
+    for f in ("/etc/lightdm/lightdm.conf.d/50-oobe.conf",):
+        if os.path.exists(f): os.unlink(f)
+    subprocess.run(["usermod", "-L", "oobe"]); subprocess.run(["deluser", "--quiet", "oobe", "sudo"], capture_output=True)
+    os.path.exists("/etc/sudoers.d/mercury-oobe") and os.unlink("/etc/sudoers.d/mercury-oobe")
+    if re.match(r"^[a-z_][a-z0-9_-]*$", name or ""):
+        # One automatic sign-in, straight to the desktop ("Allow the user to enter the desktop"). It removes itself.
+        with open("/etc/lightdm/lightdm.conf.d/60-first-login.conf", "w") as f: f.write(f"[Seat:*]\nautologin-user={name}\nautologin-user-timeout=0\nautologin-session=trident\n")
+    subprocess.run(["systemctl", "--no-block", "restart", "lightdm"])   # queued in systemd, so it survives this session ending
+elif op == "start-live":
+    # The live desktop on the USB. Everything lives in RAM, and none of it reaches an installed system.
+    if not os.path.exists("/etc/mercury/live"): die("This isn't the install media.")
+    subprocess.run(["useradd", "-m", "-s", "/bin/bash", "-c", "Mercury Live", "mercury"], capture_output=True); subprocess.run(["passwd", "-d", "mercury"], capture_output=True)
+    for g in accounts.USER_GROUPS + ["sudo", "nopasswdlogin"]: subprocess.run(["usermod", "-aG", g, "mercury"], capture_output=True)
+    fd = os.open("/etc/sudoers.d/mercury-live", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o440); os.write(fd, b"mercury ALL=(ALL) NOPASSWD: ALL\n"); os.close(fd)
+    for f in ("/etc/lightdm/lightdm.conf.d/50-oobe.conf",):
+        if os.path.exists(f): os.unlink(f)
+    with open("/etc/lightdm/lightdm.conf.d/60-live.conf", "w") as f: f.write("[Seat:*]\nautologin-user=mercury\nautologin-user-timeout=0\nautologin-session=trident\n")
+    with open("/usr/share/applications/mercury-install.desktop", "w") as f: f.write("[Desktop Entry]\nType=Application\nName=Install Mercury\nComment=Install Mercury on a drive you choose\nExec=/usr/lib/mercury/install-from-live\nIcon=mercury\nTerminal=false\nCategories=System;Mercury;\n")
+    subprocess.run(["systemctl", "start", "mercury-drivelock"], capture_output=True)
+    subprocess.Popen(["systemctl", "restart", "lightdm"], start_new_session=True)
+elif op == "crash-seen":
+    p = "/var/lib/mercury/crashes/unseen"
+    if os.path.exists(p): os.unlink(p)
+elif op == "first-login-done":
+    p = "/etc/lightdm/lightdm.conf.d/60-first-login.conf"
+    if os.path.exists(p): os.unlink(p)
+else: die("Unknown action.")

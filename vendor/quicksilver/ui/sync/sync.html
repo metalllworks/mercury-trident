@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" data-mode="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sync</title>
+  <link rel="icon" href="../icons/quicksilver.svg">
+  <link rel="stylesheet" href="../lib/base.css">
+  <link rel="stylesheet" href="../extensions/extensions.css">
+  <link rel="stylesheet" href="sync.css">
+</head>
+<body>
+  <main>
+    <header class="top">
+      <div>
+        <h1>Sync</h1>
+        <p class="sub">Your bookmarks, extensions, settings and open tabs on every computer where you use Quicksilver, through your Cinnabar account.</p>
+      </div>
+    </header>
+    <section id="account" class="panel"></section>
+    <section id="what" class="panel" hidden>
+      <h2>What to sync</h2>
+      <div id="kinds"></div>
+    </section>
+    <section id="this" class="panel" hidden>
+      <h2>This device</h2>
+      <form id="rename" autocomplete="off"><input class="field" id="devname" aria-label="Device name" maxlength="80"><button class="btn" type="submit">Rename</button></form>
+    </section>
+    <section id="others" hidden>
+      <h2>Tabs from other devices</h2>
+      <div id="devices"></div>
+    </section>
+  </main>
+  <script src="../lib/defaults.js"></script>
+  <script src="../lib/qsbridge.js"></script>
+  <script src="../lib/ui.js"></script>
+  <script src="sync.js"></script>
+</body>
+</html>

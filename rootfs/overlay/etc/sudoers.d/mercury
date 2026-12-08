@@ -1,0 +1,4 @@
+Defaults timestamp_timeout=16
+Defaults !use_pty
+lightdm ALL=(root) NOPASSWD: /usr/lib/mercury/oobe-helper add-user *
+ALL ALL=(root) NOPASSWD: /usr/lib/mercury/oobe-helper first-login-done, /usr/lib/mercury/oobe-helper crash-seen

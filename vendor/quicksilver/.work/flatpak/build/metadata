@@ -1,0 +1,15 @@
+[Application]
+name=app.quicksilver.Browser
+runtime=org.gnome.Platform/x86_64/50
+sdk=org.gnome.Sdk/x86_64/50
+command=quicksilver
+
+[Context]
+shared=ipc;network;
+sockets=fallback-x11;pulseaudio;wayland;
+devices=dri;
+filesystems=xdg-config/mozilla:ro;xdg-config/google-chrome:ro;xdg-config/chromium:ro;xdg-download;xdg-config/microsoft-edge:ro;xdg-config/BraveSoftware:ro;~/.mozilla:ro;xdg-config/vivaldi:ro;
+
+[Session Bus Policy]
+org.freedesktop.Notifications=talk
+org.freedesktop.secrets=talk

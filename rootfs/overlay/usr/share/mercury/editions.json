@@ -1,0 +1,2 @@
+{"tier": {"home": [], "pro": ["openssh-server", "virt-manager", "qemu-system-x86", "qemu-utils", "podman", "git"], "ultimate": ["openssh-server", "virt-manager", "qemu-system-x86", "qemu-utils", "podman", "git", "obs-studio", "gimp", "libreoffice", "gamemode", "mangohud"]},
+ "family": {"home": [], "pro": ["build-essential", "git", "cmake", "gdb", "valgrind", "python3-venv"], "cs": ["nmap", "wireshark", "tcpdump", "john", "hashcat", "aircrack-ng", "sqlmap", "lynis"], "edu": ["libreoffice", "gcompris-qt", "kalzium", "stellarium", "geogebra"]}}

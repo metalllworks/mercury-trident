@@ -1,0 +1,10 @@
+#!/bin/sh
+# boot-other XXXX: the next start (once) goes to firmware boot entry XXXX, e.g. Windows Boot Manager. Only an entry on a
+# drive (HD path) that isn't Mercury's own; the restart after that is back to normal.
+n=$1
+case "$n" in [0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]) ;; *) echo "usage: boot-other XXXX" >&2; exit 2 ;; esac
+[ -d /sys/firmware/efi/efivars ] || { echo "This computer didn't start through UEFI." >&2; exit 1; }
+line=$(efibootmgr -v 2>/dev/null | grep -i "^Boot$n[* ]") || { echo "There's no start-up entry $n." >&2; exit 1; }
+echo "$line" | grep -q "HD(" || { echo "That entry isn't a system on a drive." >&2; exit 1; }
+echo "$line" | grep -qiE "mercury|merloader" && { echo "That's Mercury itself." >&2; exit 1; }
+efibootmgr -q -n "$n"

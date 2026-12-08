@@ -1,0 +1,23 @@
+{
+ "name": "Cinnabar",
+ "short_name": "Cinnabar",
+ "description": "Docs, Sheets, Slides, Classroom, Mail and more.",
+ "start_url": "index.html",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#120a09",
+ "theme_color": "#120a09",
+ "icons": [
+  {
+   "src": "assets/cinnabar-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "assets/cinnabar-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}

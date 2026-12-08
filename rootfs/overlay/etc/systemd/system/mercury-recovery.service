@@ -1,0 +1,12 @@
+[Unit]
+Description=Mercury Recovery menu
+After=basic.target plymouth-quit.service
+Conflicts=getty@tty1.service
+[Service]
+Type=idle
+ExecStart=/usr/lib/mercury/recovery-menu
+StandardInput=tty
+StandardOutput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+Restart=always

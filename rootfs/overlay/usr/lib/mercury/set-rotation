@@ -1,0 +1,13 @@
+#!/bin/sh
+# Saves the screen rotation (0-3 quarter turns) for every screen: the session, the login screen, the kernel's text
+# screens and Merloader. Allowed without a password (sudoers: /etc/sudoers.d/mercury-rotate); it only accepts 0-3.
+case "$1" in 0|1|2|3) ;; *) echo "usage: set-rotation 0|1|2|3" >&2; exit 2;; esac
+mkdir -p /var/lib/mercury; echo "$1" > /var/lib/mercury/rotation
+V=/sys/firmware/efi/efivars/MerloaderRotate-6d657263-7572-7931-7472-6964656e7401
+if [ -d /sys/firmware/efi/efivars ]; then
+  [ -e "$V" ] && chattr -i "$V" 2>/dev/null
+  printf '\007\000\000\000'"$(printf '\\%03o' "$1")"'\000\000\000' > "$V" 2>/dev/null || true
+fi
+# the kernel's text screens follow at the next boot through hermes.rotate= (Merloader adds it); turn them now too
+[ -w /sys/class/graphics/fbcon/rotate_all ] && echo "$1" > /sys/class/graphics/fbcon/rotate_all 2>/dev/null
+exit 0

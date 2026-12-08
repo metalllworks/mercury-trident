@@ -1,0 +1,44 @@
+#!/bin/sh
+# Runs a Windows program (.exe, .msi, .bat or .lnk) on Mercury, on every edition. Each program gets its own Windows
+# environment in ~/.local/share/mercury/windows/<name>, set up once with DirectX on Vulkan (DXVK), .NET (Wine Mono)
+# and the web view (Wine Gecko) from local copies, so nothing is downloaded or asked. Programs an installer adds
+# get Start menu entries and file types like they would on Windows.
+#   mercury-windows-app program.exe [arguments]
+#   mercury-windows-app --prefix NAME program.exe     run inside an existing environment (an installed app)
+#   mercury-windows-app --list                       NAME<TAB>size<TAB>path for each environment
+#   mercury-windows-app --remove NAME                delete an environment and the menu entries it made
+B="$HOME/.local/share/mercury/windows"
+case "$1" in
+--list) for d in "$B"/*/; do [ -f "$d/system.reg" ] && printf '%s\t%s\t%s\n' "$(basename "$d")" "$(du -sb "$d" 2>/dev/null | cut -f1)" "$d"; done; exit 0 ;;
+--remove)
+  n=$(printf %s "$2" | tr -cd 'A-Za-z0-9._-'); [ -n "$n" ] && [ -d "$B/$n" ] || { echo "No Windows app called $2" >&2; exit 1; }
+  WINEPREFIX="$B/$n" wineserver -k 2>/dev/null
+  grep -rlZ "$B/$n" "$HOME/.local/share/applications" 2>/dev/null | xargs -0r rm -f
+  rm -rf "${B:?}/$n"; update-desktop-database -q "$HOME/.local/share/applications" 2>/dev/null; exit 0 ;;
+esac
+n=; [ "$1" = --prefix ] && { n=$(printf %s "$2" | tr -cd 'A-Za-z0-9._-'); shift 2; }
+[ -n "$1" ] || { echo "usage: mercury-windows-app program.exe [arguments]" >&2; exit 2; }
+f=$(readlink -f "$1"); shift
+[ -n "$n" ] || n=$(basename "$f" | sed 's/\.[^.]*$//; s/[^A-Za-z0-9._-]/-/g')
+export WINEPREFIX="$B/$n" WINEDEBUG=-all WINEARCH=win64 DXVK_LOG_LEVEL=none DXVK_STATE_CACHE_PATH="$B/$n"
+mkdir -p "$WINEPREFIX"
+v=$(wine --version 2>/dev/null)
+if [ ! -f "$WINEPREFIX/system.reg" ] || [ "$(cat "$WINEPREFIX/.mercury-version" 2>/dev/null)" != "$v" ]; then
+  # Made with no screen attached, so Wine's progress window never shows. Mono and Gecko come from /usr/share/wine.
+  mercury-notch set "wine-$n" "Setting up $n" --icon application-x-ms-dos-executable --for 600 2>/dev/null
+  env -u DISPLAY -u WAYLAND_DISPLAY wineboot -u >/dev/null 2>&1; wineserver -w 2>/dev/null
+  command -v dxvk-setup >/dev/null && dxvk-setup install -y >/dev/null 2>&1; wineserver -w 2>/dev/null
+  # Windows-style font smoothing (ClearType).
+  wine reg add 'HKCU\Control Panel\Desktop' /v FontSmoothing /d 2 /f >/dev/null 2>&1
+  wine reg add 'HKCU\Control Panel\Desktop' /v FontSmoothingType /t REG_DWORD /d 2 /f >/dev/null 2>&1
+  wineserver -w 2>/dev/null; echo "$v" > "$WINEPREFIX/.mercury-version"; mercury-notch clear "wine-$n" 2>/dev/null
+fi
+# Fast thread syncing when the kernel offers it.
+[ -e /dev/ntsync ] && export WINENTSYNC=1
+cd "$(dirname "$f")" || exit 1
+case "$f" in
+  *.msi|*.MSI) exec wine msiexec /i "$f" "$@" >/dev/null 2>&1 ;;
+  *.bat|*.BAT|*.cmd|*.CMD) exec wine cmd /c "$f" "$@" >/dev/null 2>&1 ;;
+  *.lnk|*.LNK) exec wine start /unix "$f" "$@" >/dev/null 2>&1 ;;
+  *) exec wine "$f" "$@" >/dev/null 2>&1 ;;
+esac

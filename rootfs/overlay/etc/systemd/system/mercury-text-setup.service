@@ -1,0 +1,15 @@
+[Unit]
+Description=Mercury setup on the install media, text-only mode
+ConditionKernelCommandLine=hermes.mode=text
+ConditionPathExists=/etc/mercury/live
+After=multi-user.target
+Conflicts=getty@tty1.service
+[Service]
+Type=idle
+ExecStart=/usr/lib/mercury/text-install
+StandardInput=tty
+StandardOutput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language id="metal" name="Mercury Metal" version="2.0" _section="Script">
+  <metadata>
+    <property name="globs">*.metal</property>
+    <property name="line-comment-start">#</property>
+  </metadata>
+  <styles>
+    <style id="keyword" name="Keyword" map-to="def:keyword"/>
+    <style id="type" name="Type" map-to="def:type"/>
+    <style id="string" name="String" map-to="def:string"/>
+    <style id="number" name="Number" map-to="def:decimal"/>
+    <style id="comment" name="Comment" map-to="def:comment"/>
+    <style id="constant" name="Constant" map-to="def:special-constant"/>
+    <style id="page" name="Page element" map-to="def:function"/>
+  </styles>
+  <definitions>
+    <context id="metal">
+      <include>
+        <context id="comment" style-ref="comment"><start>#</start><end>$</end></context>
+        <context id="string" style-ref="string"><start>"</start><end>"</end><include><context ref="def:escape"/></include></context>
+        <context id="string1" style-ref="string"><start>'</start><end>'</end></context>
+        <context id="number" style-ref="number"><match>\b[0-9]+(\.[0-9]+)?\b</match></context>
+        <context id="keywords" style-ref="keyword">
+          <keyword>let</keyword><keyword>set</keyword><keyword>to</keyword><keyword>as</keyword><keyword>if</keyword><keyword>then</keyword><keyword>elif</keyword><keyword>else</keyword>
+          <keyword>end</keyword><keyword>while</keyword><keyword>do</keyword><keyword>for</keyword><keyword>each</keyword><keyword>in</keyword><keyword>repeat</keyword><keyword>times</keyword>
+          <keyword>function</keyword><keyword>return</keyword><keyword>print</keyword><keyword>class</keyword><keyword>is</keyword><keyword>has</keyword><keyword>new</keyword><keyword>my</keyword>
+          <keyword>try</keyword><keyword>catch</keyword><keyword>fail</keyword><keyword>use</keyword><keyword>wait</keyword><keyword>seconds</keyword><keyword>break</keyword><keyword>continue</keyword>
+          <keyword>and</keyword><keyword>or</keyword><keyword>not</keyword><keyword>page</keyword><keyword>serve</keyword><keyword>on</keyword><keyword>when</keyword><keyword>respond</keyword>
+          <keyword>put</keyword><keyword>into</keyword><keyword>popup</keyword><keyword>called</keyword><keyword>does</keyword><keyword>get</keyword><keyword>post</keyword>
+        </context>
+        <context id="types" style-ref="type"><keyword>number</keyword><keyword>text</keyword><keyword>list</keyword><keyword>map</keyword><keyword>truth</keyword><keyword>any</keyword></context>
+        <context id="constants" style-ref="constant"><keyword>true</keyword><keyword>false</keyword><keyword>nothing</keyword></context>
+        <context id="page" style-ref="page"><keyword>heading</keyword><keyword>subheading</keyword><keyword>button</keyword><keyword>input</keyword><keyword>image</keyword><keyword>link</keyword><keyword>style</keyword><keyword>line</keyword><keyword>box</keyword><keyword>row</keyword></context>
+      </include>
+    </context>
+  </definitions>
+</language>

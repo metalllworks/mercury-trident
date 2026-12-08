@@ -1,0 +1,54 @@
+#!/usr/bin/python3
+"""power reboot|poweroff|suspend|hibernate|logout: the design's full-screen line ("Mercury is shutting do[trident]n....") fades in over
+the dark wallpaper, then it happens. Shutting down and restarting keep the window up until X closes, so the screen never goes plain
+black (Plymouth shows the same picture after that). Sleep and hibernate fade back out once the PC wakes; signing out ends the session.
+MERCURY_POWER_DRY=1 shows the screen and prints the command instead of running it."""
+import math, os, subprocess, sys, threading, gi
+gi.require_version("Gtk", "3.0"); from gi.repository import Gtk, Gdk, GdkPixbuf, GLib
+WHAT = ("reboot", "poweroff", "suspend", "hibernate", "logout")
+what = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in WHAT else sys.exit("usage: power " + "|".join(WHAT))
+dry = os.environ.get("MERCURY_POWER_DRY") == "1"
+A = os.environ.get("MERCURY_ASSETS", "/usr/share/mercury/assets")
+def load(path):
+    try: return GdkPixbuf.Pixbuf.new_from_file(path)
+    except GLib.Error: return None
+line = load(f"/usr/share/plymouth/themes/trident/{'reboot' if what == 'reboot' else 'shutdown'}.png") if what in ("reboot", "poweroff") else None
+bg = load(os.path.join(A, "background-dark.png")); tri = load(os.path.join(A, "trident-small.png"))
+TEXT = {"reboot": "Mercury is restarting....", "poweroff": "Mercury is shutting down....", "suspend": "Mercury is going to sleep....",
+        "hibernate": "Mercury is hibernating....", "logout": "Mercury is signing out...."}[what]
+CMD = {"reboot": ["systemctl", "reboot"], "poweroff": ["systemctl", "poweroff"], "suspend": ["systemctl", "suspend"], "hibernate": ["systemctl", "hibernate"],
+       "logout": ["loginctl", "terminate-session", os.environ.get("XDG_SESSION_ID", "")]}[what]
+w = Gtk.Window(); w.fullscreen(); w.set_keep_above(True); w.set_decorated(False); w.set_app_paintable(True); t = [0.0]; fade = [1]; cache = {}
+v = w.get_screen().get_rgba_visual()
+if v and w.get_screen().is_composited(): w.set_visual(v)   # so the darkness can fade in over the desktop
+d = Gtk.DrawingArea(); w.add(d)
+def words(cr, W, H, k, a):
+    """The other screens in the same style as the pictures: the trident, then the line in bold white."""
+    cr.select_font_face("Mercury UI", 0, 1); cr.set_font_size(44 * k); e = cr.text_extents(TEXT); th = 58 * k; tw = 0
+    if tri: s = th / tri.get_height(); tw = tri.get_width() * s + 14 * k
+    x = W / 2 - (tw + e.x_advance) / 2
+    if tri: cr.save(); cr.translate(x, H / 2 - th / 2 - 4 * k); cr.scale(s, s); Gdk.cairo_set_source_pixbuf(cr, tri, 0, 0); cr.paint_with_alpha(a); cr.restore()
+    cr.set_source_rgba(1, 1, 1, a); cr.move_to(x + tw, H / 2 + e.height / 2 - 4 * k); cr.show_text(TEXT)
+def draw(_, cr):
+    W, H = d.get_allocated_width(), d.get_allocated_height(); a = max(0.0, min(1.0, t[0] / .45)); a = a * a * (3 - 2 * a)
+    cr.set_operator(1); cr.set_source_rgba(0, 0, 0, a); cr.paint(); cr.set_operator(2)   # SOURCE then OVER
+    if bg:
+        if cache.get("k") != (W, H): s = max(W / bg.get_width(), H / bg.get_height()); cache["bg"] = bg.scale_simple(int(bg.get_width() * s) + 1, int(bg.get_height() * s) + 1, GdkPixbuf.InterpType.BILINEAR); cache["k"] = (W, H)
+        Gdk.cairo_set_source_pixbuf(cr, cache["bg"], (W - cache["bg"].get_width()) / 2, (H - cache["bg"].get_height()) / 2); cr.paint_with_alpha(a)
+    k = W / 1920; breathe = .8 + .2 * math.cos(max(0, t[0] - .45) * 2.2)
+    if line:
+        cr.save(); cr.translate(W / 2 - line.get_width() * k / 2, H / 2 - line.get_height() * k / 2); cr.scale(k, k); Gdk.cairo_set_source_pixbuf(cr, line, 0, 0); cr.paint_with_alpha(a * breathe); cr.restore()
+    else: words(cr, W, H, k, a * breathe)   # also when a picture is missing: never a blank screen
+d.connect("draw", draw); w.show_all()
+def tick():
+    t[0] += 0.016 * fade[0]; d.queue_draw()
+    if fade[0] < 0 and t[0] <= 0: Gtk.main_quit(); return False
+    return True
+GLib.timeout_add(16, tick)
+def run():
+    if dry: print("power:", " ".join(CMD), flush=True); r = 0
+    else: r = subprocess.run(CMD).returncode
+    if what in ("suspend", "hibernate") or r != 0:   # awake again (systemctl returns after resume), or it didn't happen: fade away
+        GLib.idle_add(lambda: (t.__setitem__(0, min(t[0], .45)), fade.__setitem__(0, -1), False)[-1])
+GLib.timeout_add(1500 if what in ("reboot", "poweroff") else 900, lambda: (threading.Thread(target=run, daemon=True).start(), False)[1])   # long enough to be seen before apps close
+Gtk.main()

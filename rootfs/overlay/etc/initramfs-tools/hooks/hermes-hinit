@@ -1,0 +1,13 @@
+#!/bin/sh
+# Puts Hermes's kernel-mode program, and the modules it may need, into the initramfs.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0;; esac
+. /usr/share/initramfs-tools/hook-functions
+mkdir -p "$DESTDIR/hermes"
+cp /usr/lib/mercury/boot/hinit "$DESTDIR/hermes/hinit"; chmod 755 "$DESTDIR/hermes/hinit"
+cp /usr/lib/mercury/boot/modprobe-all "$DESTDIR/hermes/modprobe-all"; chmod 755 "$DESTDIR/hermes/modprobe-all"
+for m in ahci nvme sd_mod sr_mod xhci_pci xhci_hcd ehci_pci uhci_hcd ohci_pci usb_storage uas usbhid hid_generic atkbd i8042 virtio_blk virtio_pci virtio_scsi ata_piix ext4 vfat ntfs3 exfat btrfs xfs isofs nls_cp437 nls_ascii nls_utf8 f2fs; do manual_add_modules "$m"; done
+# kmod opens its decompression libraries at run time (dlopen), so the usual library copying misses them;
+# without them every compressed driver fails to load and Hermes mode has no keyboard and no drives.
+for l in /usr/lib/x86_64-linux-gnu/liblzma.so.5 /usr/lib/x86_64-linux-gnu/libzstd.so.1 /usr/lib/x86_64-linux-gnu/libz.so.1; do [ -e "$l" ] && copy_exec "$l"; done

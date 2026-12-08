@@ -1,0 +1,9 @@
+#!/usr/bin/env xdg-open
+[Desktop Entry]
+Type=Application
+Name=Mercury Media Creator
+Comment=Make a bootable Mercury USB drive
+Exec=mercury-media-creator
+Icon=io.github.metalworks.MercuryMediaCreator
+Terminal=false
+Categories=System;Utility;

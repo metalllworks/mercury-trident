@@ -1,0 +1,9 @@
+[Unit]
+Description=iPhone and iPad connection for Windows apps
+Requires=mercury-usbmux-bridge.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd /run/usbmuxd
+DynamicUser=yes
+SupplementaryGroups=plugdev
+PrivateNetwork=no

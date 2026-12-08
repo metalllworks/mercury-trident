@@ -1,0 +1,9 @@
+[Unit]
+Description=Tell Merloader this boot succeeded
+After=multi-user.target
+ConditionPathExists=/sys/firmware/efi/efivars
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/mercury/merloader-boot-ok
+[Install]
+WantedBy=multi-user.target graphical.target

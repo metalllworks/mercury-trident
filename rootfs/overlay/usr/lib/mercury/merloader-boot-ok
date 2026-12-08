@@ -1,0 +1,11 @@
+#!/bin/sh
+# Clears Merloader's failed-boot counter, so three unfinished boots in a row are what it takes to default to Recovery.
+# Installs from before `system=` get it here, so Merloader can tell when this partition has been deleted.
+C=/boot/efi/EFI/mercury/merloader.conf
+if [ -f "$C" ] && ! grep -q '^system=' "$C"; then
+  p=$(findmnt -no PARTUUID /)
+  case "$p" in ????????-????-????-????-????????????) sed -i "1i system=$p" "$C";; esac
+fi
+V=/sys/firmware/efi/efivars/MerloaderTries-6d657263-7572-7931-7472-6964656e7401
+[ -e "$V" ] || exit 0
+chattr -i "$V" 2>/dev/null; rm -f "$V"; exit 0

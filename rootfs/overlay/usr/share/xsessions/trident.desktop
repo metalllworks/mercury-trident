@@ -1,0 +1,4 @@
+[Desktop Entry]
+Name=Trident
+Exec=/usr/lib/mercury/trident-session
+Type=Application

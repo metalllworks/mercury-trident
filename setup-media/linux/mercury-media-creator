@@ -1,0 +1,241 @@
+#!/usr/bin/python3
+"""Mercury Setup for Linux. Installs Mercury on another drive in this computer, or makes a Mercury USB drive.
+
+Install: Mercury's setup image is written to the drive you choose, a one-time boot entry is added (your normal
+boot order is left exactly as it was), and after a restart Mercury Setup finishes the install on that drive.
+Safety: the drive holding the running system is never offered; you type ERASE to confirm; the drive is re-checked
+right before writing; everything written is read back and compared. UDisks2 and polkit handle permissions, so this
+also works from the Flatpak (host commands go through flatpak-spawn)."""
+import glob, hashlib, os, re, subprocess, sys, threading, urllib.request
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gio, GLib, Gtk, Pango
+BLOCK = 1024 * 1024
+BUS = "org.freedesktop.UDisks2"; ROOT = "/org/freedesktop/UDisks2"; IFACE = BUS + "."
+SYSTEM_MOUNTS = ("/", "/boot", "/boot/efi", "/efi", "/usr", "/home", "/var")
+# Runs as root on the host after the image is written: finds the drive's EFI partition, adds a "Mercury Setup"
+# boot entry, puts the boot order back as it was, makes the entry the next boot only, and tells Merloader to
+# start setup (EFI variable MerloaderSetup).
+PREPARE = r'''
+set -e
+D="$1"; case "$D" in /dev/*) ;; *) echo "bad drive" >&2; exit 2;; esac
+[ -d /sys/firmware/efi/efivars ] || { echo "This computer started in legacy BIOS mode, so it can't be told to start Mercury Setup. Restart and choose the drive in the firmware boot menu instead." >&2; exit 3; }
+command -v efibootmgr >/dev/null || { echo "efibootmgr is needed and isn't installed." >&2; exit 4; }
+partprobe "$D" 2>/dev/null || blockdev --rereadpt "$D" 2>/dev/null || true; udevadm settle 2>/dev/null || sleep 2
+P=$(lsblk -lnpo NAME,PARTTYPE "$D" | awk 'tolower($2)=="c12a7328-f81f-11d2-ba4b-00a0c93ec93b"{print $1; exit}')
+[ -n "$P" ] || { echo "The setup image's EFI partition wasn't found on $D." >&2; exit 5; }
+N=$(cat "/sys/class/block/$(basename "$P")/partition")
+ORDER=$(efibootmgr | sed -n 's/^BootOrder: //p')
+for b in $(efibootmgr | awk '/Mercury Setup/{print substr($1,5,4)}'); do efibootmgr -q -b "$b" -B; done
+efibootmgr -q -c -d "$D" -p "$N" -L "Mercury Setup" -l '\EFI\BOOT\BOOTX64.EFI'
+NEW=$(efibootmgr | awk '/Mercury Setup/{print substr($1,5,4)}' | tail -1)
+[ -n "$ORDER" ] && efibootmgr -q -o "$ORDER"
+efibootmgr -q -n "$NEW"
+V=/sys/firmware/efi/efivars/MerloaderSetup-6d657263-7572-7931-7472-6964656e7401
+[ -e "$V" ] && chattr -i "$V" 2>/dev/null
+printf '\007\000\000\000\001\000\000\000' > "$V"
+echo "ready $NEW"
+'''
+def host(argv):
+    """Commands that must run on the real system, also from inside the Flatpak."""
+    return (["flatpak-spawn", "--host"] + argv) if os.path.exists("/.flatpak-info") else argv
+def human(n):
+    for u in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1000 or u == "TB": return f"{n:.1f} {u}" if u != "B" else f"{n} B"
+        n /= 1000
+class Disks:
+    def __init__(self): self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    def objects(self):
+        r = self.bus.call_sync(BUS, ROOT, "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", None, None, Gio.DBusCallFlags.NONE, 15000, None); return r.unpack()[0]
+    def drives(self, usb_only):
+        """Whole drives. usb_only: removable/USB drives (for a Mercury USB). Otherwise every drive (to install on).
+        Each entry says why it can't be used, when it can't."""
+        objs = self.objects(); out = []; drives = {p: i[IFACE + "Drive"] for p, i in objs.items() if IFACE + "Drive" in i}
+        for path, ifaces in objs.items():
+            b = ifaces.get(IFACE + "Block")
+            if not b or IFACE + "Partition" in ifaces or b.get("Drive", "/") == "/" or not b.get("Size"): continue
+            d = drives.get(b["Drive"])
+            if not d: continue
+            usb = d.get("ConnectionBus") == "usb" or d.get("Removable") or d.get("MediaRemovable")
+            if usb_only and not usb: continue
+            dev = bytes(b["Device"]).rstrip(b"\0").decode(); mounts = []
+            for p2, i2 in objs.items():
+                bb = i2.get(IFACE + "Block"); fs = i2.get(IFACE + "Filesystem")
+                if bb and fs and bb.get("Drive") == b["Drive"]: mounts += [(p2, bytes(m).rstrip(b"\0").decode()) for m in fs.get("MountPoints", [])]
+            refuse = None
+            for _, m in mounts:
+                if m in SYSTEM_MOUNTS or m.startswith("/run/live"): refuse = f"It holds {m}, which the running system is using."
+            if not usb_only and b["Size"] < 20_000_000_000: refuse = refuse or "It's smaller than the 20 GB Mercury needs."
+            out.append(dict(path=path, dev=dev, size=b["Size"], usb=bool(usb), name=" ".join(x for x in (d.get("Vendor", ""), d.get("Model", "")) if x).strip() or dev, serial=d.get("Serial", ""), mounts=mounts, refuse=refuse))
+        return sorted(out, key=lambda x: (x["refuse"] is not None, x["dev"]))
+    def unmount_all(self, drive):
+        for p, m in drive["mounts"]:
+            self.bus.call_sync(BUS, p, IFACE + "Filesystem", "Unmount", GLib.Variant("(a{sv})", ({},)), None, Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, 60000, None)
+    def open_write(self, drive):
+        msg = self.bus.call_with_unix_fd_list_sync(BUS, drive["path"], IFACE + "Block", "OpenDevice", GLib.Variant("(sa{sv})", ("rw", {"flags": GLib.Variant("i", os.O_SYNC | os.O_EXCL)})), None, Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, None, 120000, None)
+        r, fds = msg; return fds.get(r.unpack()[0])
+def find_iso():
+    """The ISO this was opened from: a mounted image, a file named on the command line, or one in Downloads."""
+    if len(sys.argv) > 1 and os.path.exists(sys.argv[1]): return sys.argv[1]
+    try:
+        for f in glob.glob("/sys/block/loop*/loop/backing_file"):
+            p = open(f).read().strip()
+            if p.lower().endswith(".iso") and "mercury" in os.path.basename(p).lower() and os.path.exists(p): return p
+    except OSError: pass
+    for d in (os.path.expanduser("~/Downloads"), os.getcwd(), os.path.dirname(os.path.abspath(sys.argv[0]))):
+        c = sorted(glob.glob(os.path.join(d, "mercury*.iso")))
+        if c: return c[-1]
+    return None
+
+# GitHub takes files up to 2 GiB, so the image is published in two parts next to its SHA-256.
+IMAGE = "mercury-1-trident-amd64.iso"; IMAGE_URL = "https://github.com/MercProjects/Mercury/releases/download/v1.0-beta/" + IMAGE
+def download_iso(folder, progress):
+    """Downloads both parts into one file in folder, checks it against the published SHA-256, and returns its path.
+    progress(done, total) is called as it goes. A failed or mismatched download is deleted."""
+    get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mercury-Setup"}), timeout=60)
+    want = get(IMAGE_URL + ".sha256").read().decode().split()[0].lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", want): raise RuntimeError("The published checksum couldn't be read. Nothing was downloaded.")
+    os.makedirs(folder, exist_ok=True); out = os.path.join(folder, IMAGE); tmp = out + ".download"; h = hashlib.sha256(); done = 0
+    sizes = []
+    for i in (1, 2):
+        with get(f"{IMAGE_URL}.part{i}") as r: sizes.append(int(r.headers.get("Content-Length") or 0))
+    total = sum(sizes)
+    try:
+        with open(tmp, "wb") as f:
+            for i, size in zip((1, 2), sizes):
+                # each part is opened when its turn comes: an idle connection is dropped while the other part downloads
+                with get(f"{IMAGE_URL}.part{i}") as r:
+                    start = done
+                    while b := r.read(BLOCK):
+                        f.write(b); h.update(b); done += len(b); progress(done, total)
+                if done - start != size: raise RuntimeError(f"Part {i} of the download was cut short. Try again.")
+        if h.hexdigest() != want: raise RuntimeError("The download doesn't match Mercury's published checksum, so it was deleted. Try again.")
+        os.replace(tmp, out); return out
+    finally:
+        if os.path.exists(tmp): os.remove(tmp)
+
+CSS = b"""
+window { background-color: #111317; color: #f2f3f5; }
+.title { font-size: 26px; font-weight: bold; } .dim { color: #a9adb7; }
+.choice { background-image: none; background-color: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.16); border-radius: 16px; padding: 18px; color: #f2f3f5; }
+.choice:hover { background-color: rgba(255,255,255,.12); } .choice:checked { background-color: rgba(127,180,255,.30); border-color: #7fb4ff; }
+.go { background-image: none; background-color: #7fb4ff; color: #0b1220; border-radius: 10px; padding: 8px 22px; font-weight: bold; border: none; }
+.go:disabled { background-color: rgba(127,180,255,.25); color: rgba(11,18,32,.6); }
+entry { background-color: rgba(255,255,255,.06); color: #f2f3f5; border-radius: 8px; border: 1px solid rgba(255,255,255,.2); }
+progressbar trough { min-height: 8px; border-radius: 6px; } progressbar progress { min-height: 8px; border-radius: 6px; background-color: #7fb4ff; }
+"""
+class App(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Mercury Setup"); self.set_default_size(760, 520); self.connect("destroy", Gtk.main_quit); self.set_border_width(28); self.busy = False; self.mode = "install"; self.drive = None
+        p = Gtk.CssProvider(); p.load_from_data(CSS); Gtk.StyleContext.add_provider_for_screen(self.get_screen(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.st = Gtk.Stack(); self.st.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT); self.add(self.st)
+        try: self.ud = Disks()
+        except GLib.Error as e: self.ud = None; self.udisks_error = e.message
+        self.page_welcome(); self.show_all()
+    def page(self, name, title, sub):
+        old = self.st.get_child_by_name(name)
+        if old: self.st.remove(old)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14); t = Gtk.Label(label=title, xalign=0); t.get_style_context().add_class("title"); v.pack_start(t, False, False, 0)
+        if sub: s = Gtk.Label(label=sub, xalign=0, wrap=True); s.get_style_context().add_class("dim"); v.pack_start(s, False, False, 0)
+        self.st.add_named(v, name); return v
+    def show(self, name): self.st.show_all(); self.st.set_visible_child_name(name)
+    def choice(self, icon, title, sub, cb):
+        b = Gtk.Button(); b.get_style_context().add_class("choice"); h = Gtk.Box(spacing=16); im = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.DIALOG); im.set_pixel_size(56); h.pack_start(im, False, False, 0)
+        t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4); a = Gtk.Label(xalign=0); a.set_markup(f"<b>{GLib.markup_escape_text(title)}</b>"); c = Gtk.Label(label=sub, xalign=0, wrap=True); c.get_style_context().add_class("dim")
+        t.pack_start(a, False, False, 0); t.pack_start(c, False, False, 0); h.pack_start(t, True, True, 0); b.add(h); b.connect("clicked", lambda *_: cb()); return b
+    def page_welcome(self):
+        v = self.page("welcome", "Mercury Setup", "Mercury 1 Trident Public Beta, on the Hermes kernel.")
+        try: mem = int(re.search(r"MemTotal:\s+(\d+)", open("/proc/meminfo").read()).group(1)) // 1024
+        except (OSError, AttributeError, ValueError): mem = 4096
+        ok = mem >= 768 and os.uname().machine == "x86_64"   # the minimum (Mercury's trident/perf.py): 64-bit x86, 1 GB
+        inst = self.choice("computer", "Install Mercury on this computer", "Puts Mercury on another drive in this computer. Setup finishes after a restart." if ok else f"Not available: this computer has {mem} MB of memory or isn't 64-bit x86. Mercury needs a 64-bit processor and 1 GB.", lambda: self.page_drive("install"))
+        inst.set_sensitive(ok); v.pack_start(inst, False, False, 6)
+        v.pack_start(self.choice("drive-removable-media-usb", "Make a Mercury USB drive", "For trying Mercury, or installing it on another computer.", lambda: self.page_drive("usb")), False, False, 0)
+        req = Gtk.Label(xalign=0, wrap=True); req.get_style_context().add_class("dim"); req.set_margin_top(10)
+        req.set_text("Minimum: 64-bit processor (Pentium 4 or newer), 1 GB memory, 30 GB drive.   Recommended: Ryzen 5 2600, 16 GB DDR4, RTX 2060 6 GB."); v.pack_start(req, False, False, 0)
+        self.show("welcome")
+    def page_drive(self, mode):
+        self.mode = mode; v = self.page("drive", "Choose a drive" if mode == "install" else "Choose a USB drive", "Mercury erases the drive you choose. The drive this system is running from is never offered." if mode == "install" else "Everything on it will be erased.")
+        iso_row = Gtk.Box(spacing=10); iso_row.pack_start(Gtk.Label(label="Mercury image"), False, False, 0); self.iso = Gtk.FileChooserButton(title="Choose the Mercury ISO"); f = Gtk.FileFilter(); f.set_name("ISO images"); f.add_pattern("*.iso"); self.iso.add_filter(f); p = find_iso(); p and self.iso.set_filename(p); iso_row.pack_start(self.iso, True, True, 0)
+        dl = Gtk.Button(label="Download it" if not p else "Download again"); dl.set_tooltip_text("Downloads the Mercury image (about 4 GB) into Downloads and checks it"); dl.connect("clicked", lambda *_: self.page_download()); iso_row.pack_start(dl, False, False, 0); v.pack_start(iso_row, False, False, 0)
+        if not p: hint = Gtk.Label(label="No Mercury image was found on this computer. Press Download it, or choose one you already have.", xalign=0, wrap=True); hint.get_style_context().add_class("dim"); v.pack_start(hint, False, False, 0)
+        grid = Gtk.FlowBox(); grid.set_selection_mode(Gtk.SelectionMode.NONE); grid.set_min_children_per_line(2); grid.set_max_children_per_line(3); grid.set_row_spacing(10); grid.set_column_spacing(10); v.pack_start(grid, False, False, 0)
+        msg = Gtk.Label(xalign=0, wrap=True); msg.get_style_context().add_class("dim"); v.pack_start(msg, False, False, 0)
+        if not self.ud: msg.set_text(f"Drives can't be listed: {self.udisks_error}")
+        else:
+            group = None; ds = self.ud.drives(usb_only=(mode == "usb"))
+            for d in ds:
+                b = Gtk.RadioButton.new_from_widget(group) if group else Gtk.RadioButton(); group = group or b; b.set_mode(False); b.get_style_context().add_class("choice")
+                h = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4); im = Gtk.Image.new_from_icon_name("drive-removable-media-usb" if d["usb"] else "drive-harddisk", Gtk.IconSize.DIALOG); im.set_pixel_size(48); h.pack_start(im, False, False, 0)
+                l = Gtk.Label(); l.set_markup(f"<b>{GLib.markup_escape_text(d['name'])}</b>\n{human(d['size'])}  ·  {d['dev']}" + (f"\n<small>{GLib.markup_escape_text(d['refuse'])}</small>" if d["refuse"] else "")); l.set_justify(Gtk.Justification.CENTER); l.set_line_wrap(True); l.set_max_width_chars(26); h.pack_start(l, False, False, 0); b.add(h)
+                b.set_sensitive(not d["refuse"]); b.set_active(False); b.connect("toggled", lambda w, d=d: w.get_active() and setattr(self, "drive", d) or nxt.set_sensitive(bool(self.drive))); grid.add(b)
+            if not [d for d in ds if not d["refuse"]]: msg.set_text("No drive can be used. " + ("Plug in a USB drive and go back and forth to refresh." if mode == "usb" else "Mercury needs a separate drive of at least 20 GB; this system's own drive is never erased."))
+        row = Gtk.Box(spacing=10); back = Gtk.Button(label="Back"); back.connect("clicked", lambda *_: self.show("welcome")); nxt = Gtk.Button(label="Continue"); nxt.get_style_context().add_class("go"); nxt.set_sensitive(False); nxt.connect("clicked", lambda *_: self.page_confirm())
+        row.pack_end(nxt, False, False, 0); row.pack_end(back, False, False, 0); v.pack_end(row, False, False, 0); self.drive = None; self.show("drive")
+    def page_download(self):
+        v = self.page("download", "Downloading Mercury", "About 4 GB from GitHub. It's checked against Mercury's published checksum before it's used.")
+        self.bar = Gtk.ProgressBar(); v.pack_start(self.bar, False, False, 10); self.status = Gtk.Label(xalign=0, wrap=True); v.pack_start(self.status, False, False, 0); self.show("download")
+        folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or os.path.expanduser("~/Downloads")
+        def work():
+            try:
+                path = download_iso(folder, lambda d, t: self.ui(d / t if t else None, f"{human(d)} of {human(t)}" if t else human(d)))
+                GLib.idle_add(lambda: (self.page_drive(self.mode), self.iso.set_filename(path), False)[-1])
+            except (OSError, RuntimeError, ValueError) as e:
+                msg = str(getattr(e, "reason", "") or e); GLib.idle_add(lambda: self.error(f"The download didn't finish: {msg}"))
+        threading.Thread(target=work, daemon=True).start()
+    def page_confirm(self):
+        d = self.drive; iso = self.iso.get_filename()
+        if not iso: return
+        if os.path.getsize(iso) > d["size"]: return self.error(f"That drive is too small: the image needs {human(os.path.getsize(iso))}.")
+        v = self.page("confirm", "Erase this drive?", f"Everything on {d['name']} ({human(d['size'])}, {d['dev']}) will be permanently erased." + (f" It's mounted at {', '.join(m for _, m in d['mounts'])}." if d["mounts"] else "") + "\nType ERASE to confirm.")
+        e = Gtk.Entry(); e.set_placeholder_text("ERASE"); v.pack_start(e, False, False, 0)
+        row = Gtk.Box(spacing=10); back = Gtk.Button(label="Back"); back.connect("clicked", lambda *_: self.show("drive")); go = Gtk.Button(label="Install" if self.mode == "install" else "Make USB"); go.get_style_context().add_class("go"); go.set_sensitive(False)
+        e.connect("changed", lambda *_: go.set_sensitive(e.get_text() == "ERASE")); go.connect("clicked", lambda *_: self.page_work(d, iso)); row.pack_end(go, False, False, 0); row.pack_end(back, False, False, 0); v.pack_end(row, False, False, 0); self.show("confirm")
+    def page_work(self, d, iso):
+        v = self.page("work", "Preparing Mercury" if self.mode == "install" else "Making your Mercury USB", "Keep this window open. It takes a few minutes.")
+        self.bar = Gtk.ProgressBar(); v.pack_start(self.bar, False, False, 10); self.status = Gtk.Label(xalign=0, wrap=True); v.pack_start(self.status, False, False, 0); self.show("work")
+        threading.Thread(target=self.write, args=(d, iso), daemon=True).start()
+    def ui(self, frac=None, txt=None):
+        def f():
+            if frac is not None: self.bar.set_fraction(frac)
+            if txt is not None: self.status.set_text(txt)
+            return False
+        GLib.idle_add(f)
+    def error(self, text):
+        v = self.page("error", "That didn't work", text); b = Gtk.Button(label="Start over"); b.connect("clicked", lambda *_: self.page_welcome()); v.pack_end(b, False, False, 0); self.show("error"); return False
+    def write(self, d, iso):
+        try:
+            self.ui(0, "Preparing the drive"); self.ud.unmount_all(d); fd = self.ud.open_write(d); size = os.path.getsize(iso); done = 0
+            # Re-check right before writing: the drive could have been swapped since it was chosen.
+            now = {x["path"]: x for x in self.ud.drives(usb_only=(self.mode == "usb"))}.get(d["path"])
+            if not now or now["size"] != d["size"] or now["name"] != d["name"] or now["refuse"]: raise RuntimeError("The drive changed since you chose it. Nothing was written.")
+            with open(iso, "rb") as src:
+                while True:
+                    b = src.read(BLOCK)
+                    if not b: break
+                    os.write(fd, b); done += len(b); self.ui(done / size * .65, f"Writing {human(done)} of {human(size)}")
+            os.fsync(fd); os.lseek(fd, 0, os.SEEK_SET); done = 0
+            with open(iso, "rb") as src:
+                while True:
+                    b = src.read(BLOCK)
+                    if not b: break
+                    if os.read(fd, len(b)) != b: raise RuntimeError(f"Checking failed at {human(done)}. The drive may be faulty.")
+                    done += len(b); self.ui(.65 + done / size * .3, f"Checking {human(done)} of {human(size)}")
+            os.close(fd)
+            if self.mode == "install":
+                self.ui(.97, "Telling this computer to start Mercury Setup next time (your password may be asked)")
+                r = subprocess.run(host(["pkexec", "sh", "-c", PREPARE, "prepare", d["dev"]]), capture_output=True, text=True)
+                if r.returncode: raise RuntimeError((r.stderr or r.stdout).strip() or "The boot entry couldn't be added.")
+            GLib.idle_add(self.page_done)
+        except (GLib.Error, OSError, RuntimeError) as e:
+            msg = getattr(e, "message", None) or str(e); GLib.idle_add(lambda: self.error(msg))
+    def page_done(self):
+        if self.mode == "install":
+            v = self.page("done", "Ready to install", "Restart now. Mercury Setup starts by itself and finishes installing Mercury on the drive you chose. Your usual system is still here: after this one restart, the computer starts as it always did until Mercury is installed.")
+            row = Gtk.Box(spacing=10); later = Gtk.Button(label="Restart later"); later.connect("clicked", lambda *_: Gtk.main_quit()); now = Gtk.Button(label="Restart now"); now.get_style_context().add_class("go")
+            now.connect("clicked", lambda *_: subprocess.Popen(host(["systemctl", "reboot"]))); row.pack_end(now, False, False, 0); row.pack_end(later, False, False, 0); v.pack_end(row, False, False, 0)
+        else:
+            v = self.page("done", "Your Mercury USB is ready", "Restart the computer you want Mercury on, open its boot menu (often F12, F11 or F8), and choose this USB drive.")
+            b = Gtk.Button(label="Done"); b.connect("clicked", lambda *_: Gtk.main_quit()); v.pack_end(b, False, False, 0)
+        self.show("done"); return False
+if __name__ == "__main__": App(); Gtk.main()

@@ -1,0 +1,6 @@
+[Unit]
+Description=Check for Mercury, system and app updates
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/mercury/update-notify

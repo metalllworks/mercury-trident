@@ -1,0 +1,11 @@
+#!/bin/sh
+# Prints this PC's edition tier (home, pro or ultimate) from /etc/mercury/edition. Same rule as trident/license.py.
+#   tier            -> pro
+#   tier need pro "Screen recording"   -> exit 0 if this PC has it; otherwise a notification and exit 1
+ed=$(cat /etc/mercury/edition 2>/dev/null)
+case "$ed" in *Ult*) t=ultimate; r=2 ;; *Pro.*|*" Pro"|*"MORE Pro"*) t=pro; r=1 ;; *) t=home; r=0 ;; esac
+[ "$1" = need ] || { echo "$t"; exit 0; }
+case "$2" in ultimate) n=2 ;; pro) n=1 ;; *) n=0 ;; esac
+[ "$r" -ge "$n" ] && exit 0
+m="$3 comes with Mercury $( [ "$n" = 2 ] && echo Ultimate || echo Pro ). Add a key in Settings > Activation."
+notify-send -a Mercury -i dialog-password "$3 is locked" "$m" 2>/dev/null; echo "$m" >&2; exit 1

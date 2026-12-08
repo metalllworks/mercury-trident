@@ -1,0 +1,3 @@
+#!/bin/sh
+# sudo with no terminal (the herminical MCP tool): the password is typed by the person at the desktop.
+exec /usr/bin/python3 -m trident.ask --password "${1:-Password}"

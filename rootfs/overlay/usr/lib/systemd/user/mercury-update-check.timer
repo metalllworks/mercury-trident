@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for Mercury, system and app updates every 6 hours
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=6h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

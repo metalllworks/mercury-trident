@@ -1,0 +1,58 @@
+{
+  "id" : "app.quicksilver.Browser",
+  "runtime" : "org.gnome.Platform",
+  "runtime-version" : "50",
+  "runtime-commit" : "4337a389125f814785bd83f4ace01da5b6baa80fdcf5a9c81e60dcd03896c067",
+  "sdk" : "org.gnome.Sdk",
+  "sdk-commit" : "eb50b0d668d379b1dbfc9acb153425b6100390a94368b0c395ddad3a7d0f64a6",
+  "command" : "quicksilver",
+  "modules" : [
+    {
+      "name" : "quicksilver",
+      "buildsystem" : "simple",
+      "sources" : [
+        {
+          "path" : "../..",
+          "skip" : [
+            ".work",
+            "screenshots",
+            "__pycache__",
+            "tests",
+            "dist"
+          ],
+          "type" : "dir"
+        }
+      ],
+      "build-commands" : [
+        "mkdir -p /app/share/quicksilver/cinnabar /app/bin",
+        "cp -r quicksilver.py extensions.py sync.py ext style.css ui branding /app/share/quicksilver/",
+        "cp -r cinnabar/web /app/share/quicksilver/cinnabar/",
+        "install -Dm755 packaging/flatpak/quicksilver.sh /app/bin/quicksilver",
+        "install -Dm644 branding/quicksilver.svg /app/share/icons/hicolor/scalable/apps/app.quicksilver.Browser.svg",
+        "for s in 16 32 48 64 128 256; do install -Dm644 branding/quicksilver-$s.png /app/share/icons/hicolor/${s}x${s}/apps/app.quicksilver.Browser.png; done",
+        "sed -e 's#@BIN@#quicksilver#g' -e 's#^Icon=.*#Icon=app.quicksilver.Browser#' -e 's#^StartupWMClass=.*#StartupWMClass=app.quicksilver.Browser#' branding/quicksilver.desktop.in > app.quicksilver.Browser.desktop",
+        "install -Dm644 app.quicksilver.Browser.desktop /app/share/applications/app.quicksilver.Browser.desktop",
+        "install -Dm644 packaging/flatpak/app.quicksilver.Browser.metainfo.xml /app/share/metainfo/app.quicksilver.Browser.metainfo.xml"
+      ]
+    }
+  ],
+  "finish-args" : [
+    "--share=network",
+    "--share=ipc",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--socket=pulseaudio",
+    "--device=dri",
+    "--talk-name=org.freedesktop.secrets",
+    "--talk-name=org.freedesktop.Notifications",
+    "--filesystem=xdg-download",
+    "--filesystem=~/.mozilla:ro",
+    "--filesystem=xdg-config/mozilla:ro",
+    "--filesystem=xdg-config/google-chrome:ro",
+    "--filesystem=xdg-config/chromium:ro",
+    "--filesystem=xdg-config/BraveSoftware:ro",
+    "--filesystem=xdg-config/microsoft-edge:ro",
+    "--filesystem=xdg-config/vivaldi:ro"
+  ],
+  "source-date-epoch" : 1794206910
+}

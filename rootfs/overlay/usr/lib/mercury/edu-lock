@@ -1,0 +1,48 @@
+#!/usr/bin/python3
+"""Education editions can't install Steam or games.
+edu-lock apt       APT hook (DPkg::Pre-Install-Pkgs): refuses .debs in the games section or named like a game launcher
+edu-lock flatpak   writes a Flathub deny filter for every app in the Game category, from Flathub's own catalog data
+edu-lock check X   exit 1 if X (a name or app id) is a game launcher
+Does nothing on other editions."""
+import glob, gzip, os, re, subprocess, sys
+import xml.etree.ElementTree as ET
+
+FILTER = "/etc/mercury/edu-flatpak-filter"
+LAUNCHERS = re.compile(r"^(steam([-_].*)?|com\.valvesoftware\..*|org\.vinegarhq\..*|roblox|sober|lutris|net\.lutris\..*|heroic.*|com\.heroicgameslauncher\..*|"
+                       r"battle\.?net|epic( games)?( launcher)?|ea app|riot( client)?|minecraft.*|com\.mojang\..*|prism ?launcher|org\.prismlauncher\..*|itch(\.io)?|io\.itch\..*|"
+                       r"playnite|bottles|com\.usebottles\..*|retroarch|org\.libretro\..*|dolphin-emu|org\.DolphinEmu\..*|pcsx2|net\.pcsx2\..*|rpcs3|net\.rpcs3\..*)$", re.I)
+
+def edu():
+    try: return "Education" in open("/etc/mercury/edition").read()
+    except OSError: return False
+
+def apt_hook():
+    bad = []
+    for path in sys.stdin.read().split():
+        if not path.endswith(".deb"): continue
+        r = subprocess.run(["dpkg-deb", "-f", path, "Package", "Section"], capture_output=True, text=True)
+        f = dict(l.split(": ", 1) for l in r.stdout.splitlines() if ": " in l)
+        if f.get("Section", "").split("/")[-1] == "games" or LAUNCHERS.match(f.get("Package", "")): bad.append(f.get("Package", path))
+    if bad:
+        print(f"Education editions of Mercury can't install games or Steam: {', '.join(bad)}. Nothing was installed.", file=sys.stderr); sys.exit(1)
+
+def flatpak_filter():
+    ids = set()
+    for x in glob.glob("/var/lib/flatpak/appstream/flathub/*/active/appstream.xml.gz"):
+        for c in ET.parse(gzip.open(x)).getroot().iter("component"):
+            if any((k.text or "").strip() == "Game" for k in c.iter("category")):
+                i = (c.findtext("id") or "").strip().removesuffix(".desktop")
+                if re.fullmatch(r"[\w.-]+", i): ids.add(i)
+    rules = sorted(ids) + ["com.valvesoftware.*", "org.vinegarhq.*", "net.lutris.*", "com.heroicgameslauncher.*", "com.mojang.*", "org.prismlauncher.*", "io.itch.*"]
+    os.makedirs(os.path.dirname(FILTER), exist_ok=True)
+    open(FILTER, "w").write("".join(f"deny app/{i}/*\n" for i in rules))
+    subprocess.run(["flatpak", "remote-modify", "--system", f"--filter={FILTER}", "flathub"], capture_output=True)
+    print(f"{len(ids)} Flathub games blocked.")
+
+if __name__ == "__main__":
+    a = sys.argv[1:] or ["?"]
+    if a[0] == "check": sys.exit(1 if edu() and LAUNCHERS.match(" ".join(a[1:]).strip()) else 0)
+    if not edu(): sys.exit(0)
+    if a[0] == "apt": apt_hook()
+    elif a[0] == "flatpak": flatpak_filter()
+    else: sys.exit(__doc__)

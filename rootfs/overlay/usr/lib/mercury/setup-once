@@ -1,0 +1,10 @@
+#!/bin/sh
+# Restarts this USB straight into Mercury Setup: MerloaderSetup (cleared by Merloader) plus BootNext set to the
+# entry this boot came from, so the firmware doesn't fall back to the internal drive.
+set -e
+E=/sys/firmware/efi/efivars
+[ -d $E ] || { echo "This computer didn't start through UEFI." >&2; exit 1; }
+V=$E/MerloaderSetup-6d657263-7572-7931-7472-6964656e7401
+[ -e "$V" ] && chattr -i "$V" 2>/dev/null
+printf '\007\000\000\000\001\000\000\000' > "$V"
+cur=$(efibootmgr | sed -n 's/^BootCurrent: //p'); [ -n "$cur" ] && efibootmgr -q -n "$cur" || true

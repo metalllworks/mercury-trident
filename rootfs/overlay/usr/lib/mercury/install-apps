@@ -1,0 +1,55 @@
+#!/usr/bin/python3
+"""OOBE 6: installs what this edition adds, with real progress. The base apps are already on the system."""
+import json, os, re, subprocess, sys
+import signal
+_run = subprocess.run
+def _safe(*a, **k):
+    try: return _run(*a, **k)
+    except subprocess.TimeoutExpired: return subprocess.CompletedProcess(a, 1)
+subprocess.run = _safe   # a step that times out is skipped, setup carries on
+signal.signal(signal.SIGPIPE, signal.SIG_IGN); signal.signal(signal.SIGHUP, signal.SIG_IGN)  # the install carries on if the screen goes away
+def p(pct, msg):
+    try: print(f"PROGRESS {pct} {msg}", flush=True)
+    except OSError: pass
+try: ed = open("/etc/mercury/edition").read().strip()
+except OSError: ed = "Mercury 1 Home"
+try: sets = json.load(open("/usr/share/mercury/editions.json"))
+except (OSError, ValueError): sets = {}
+tier = "ultimate" if "Ult" in ed else "pro" if "Pro." in ed or ed.endswith(" Pro") or "MORE Pro" in ed else "home"
+fam = "pro" if "Pros" in ed or "MORE Pro" in ed else "cs" if " CS" in ed else "edu" if "Education" in ed else "home"
+pk = list(dict.fromkeys(sets.get("tier", {}).get(tier, []) + sets.get("family", {}).get(fam, [])))
+# Apps that were on the old system (setup's "Your files" > Apps), each from its own real source.
+sys.path.insert(0, "/usr/lib/python3/dist-packages"); from mercury.mpm import FRIENDLY
+try: moved = [FRIENDLY[k] if k in FRIENDLY else ("flatpak", k) for k in json.load(open("/var/lib/mercury/transfer-apps.json"))["apps"] if k in FRIENDLY or re.fullmatch(r"[A-Za-z][\w-]*(\.[A-Za-z0-9_-]+){2,}", k)]
+except (OSError, ValueError, KeyError, TypeError): moved = []
+pk += [w for how, w in moved if how == "apt" and w not in pk]
+fp = list(dict.fromkeys(w for how, w in moved if how == "flatpak")); debs = list(dict.fromkeys(w for how, w in moved if how == "url-deb"))
+p(2, "Adding the Flathub app catalog"); subprocess.run(["flatpak", "remote-add", "--if-not-exists", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo"], capture_output=True, timeout=120)
+A = ["-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"]   # wait for a busy package lock, never stop on a question
+if fam == "edu":   # Education editions: no games, before anything is installed
+    subprocess.run(["flatpak", "update", "--appstream", "--system"], capture_output=True, timeout=300); subprocess.run(["/usr/lib/mercury/edu-lock", "flatpak"], capture_output=True, timeout=120)
+    moved = [(how, w) for how, w in moved if subprocess.run(["/usr/lib/mercury/edu-lock", "check", w.rsplit("/", 1)[-1].removesuffix(".deb").split("_")[0]], capture_output=True).returncode == 0]
+    fp = [w for how, w in moved if how == "flatpak"]; debs = [w for how, w in moved if how == "url-deb"]
+p(8, "Refreshing the software list"); subprocess.run(["apt-get", *A, "update", "-qq"], capture_output=True, timeout=600)
+if pk:
+    p(12, "Installing: " + ", ".join(pk[:6]) + ("..." if len(pk) > 6 else "")); rfd, wfd = os.pipe(); env = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
+    a = subprocess.Popen(["apt-get", "-y", "--no-install-recommends", *A, "-o", f"APT::Status-Fd={wfd}", "install", *pk], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, pass_fds=(wfd,), env=env); os.close(wfd)
+    import threading; t = threading.Timer(1800, a.kill); t.daemon = True; t.start()   # a stuck download can never hold setup forever
+    for l in os.fdopen(rfd):
+        f = l.split(":", 3)
+        if f[0] in ("dlstatus", "pmstatus") and len(f) >= 4:
+            p(12 + int(float(f[2]) * (.35 if f[0] == "dlstatus" else .5)) + (0 if f[0] == "dlstatus" else 35), f[3].strip()[:90])
+    if a.wait(): p(97, "Some apps couldn't be installed. You can add them later from the Application Store.")
+for n, d in enumerate(debs):   # e.g. Steam: Valve's own .deb
+    p(97, "Downloading " + d.rsplit("/", 1)[-1]); f = f"/var/cache/apt/archives/transfer-{n}.deb"
+    if subprocess.run(["curl", "-fsSL", "--proto", "=https", "-o", f, d], capture_output=True, timeout=900).returncode == 0:
+        subprocess.run(["apt-get", "-y", *A, "install", f], capture_output=True, timeout=1800, env=dict(os.environ, DEBIAN_FRONTEND="noninteractive"))
+for n, a in enumerate(fp):
+    p(97 + n * 2 // max(len(fp), 1), f"Installing {a} from Flathub")
+    subprocess.run(["flatpak", "install", "-y", "--noninteractive", "--system", "flathub", a], capture_output=True, timeout=1800)
+try: os.unlink("/var/lib/mercury/transfer-apps.json")
+except OSError: pass
+subprocess.run(["apt-get", "clean"], capture_output=True)   # the offline copies from the install media aren't needed any more
+# A package may start a network service as it installs. Nothing should listen until the owner asks: Settings > Developer turns SSH on.
+subprocess.run(["systemctl", "disable", "--now", "ssh", "ssh.socket"], capture_output=True)
+p(100, "Done")

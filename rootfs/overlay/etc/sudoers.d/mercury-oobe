@@ -1,0 +1,2 @@
+# Only for the setup user. finish-firstboot deletes this file.
+oobe ALL=(root) NOPASSWD: /usr/lib/mercury/oobe-helper *, /usr/lib/mercury/mercury-install *, /usr/bin/systemctl reboot

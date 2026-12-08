@@ -1,0 +1,13 @@
+#!/bin/sh
+# Live USB, when "Try Mercury" (desktop or text shell) starts: allow writes only to the Mercury stick, then seal
+# Hermes's drive lock until the next boot. Installing never runs after this, so it is started only for those sessions.
+# Every other disk also gets the read-only flag, so mounts come up read-only instead of failing on write.
+P=/proc/hermes/drivelock
+[ -w "$P" ] || exit 0
+src=$(findmnt -no SOURCE /run/live/medium 2>/dev/null)
+disk=$(lsblk -no PKNAME "$src" 2>/dev/null | head -1); [ -n "$disk" ] || disk=$(basename "$src")
+for d in /sys/block/*; do
+  n=$(basename "$d"); case "$n" in loop*|ram*|zram*) continue;; esac
+  if [ "$n" = "$disk" ]; then echo "allow $(cat "$d/dev")" > "$P"; else blockdev --setro "/dev/$n" 2>/dev/null; for p in "$d"/"$n"*; do [ -e "$p/dev" ] && blockdev --setro "/dev/$(basename "$p")" 2>/dev/null; done; fi
+done
+echo seal > "$P"

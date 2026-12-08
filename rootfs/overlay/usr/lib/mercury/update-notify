@@ -1,0 +1,55 @@
+#!/usr/bin/python3
+"""Daily update check: Mercury (signed, from Cinnabar), system packages and apps. One notification with Update now / Later.
+update-notify [--dry]   --dry prints what it found and shows nothing."""
+import json, os, subprocess, sys, time
+
+STATE = os.path.expanduser("~/.local/state/mercury/update-notify.json")
+
+def out(cmd):
+    try: r = subprocess.run(cmd, capture_output=True, text=True, timeout=120); return r.returncode, r.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired): return -1, ""
+
+def found():
+    """[(kind, text)] of waiting updates. apt's own daily timer refreshes the package lists, so no root is needed here."""
+    res = []
+    rc, o = out(["/usr/lib/mercury/cinnabar-update", "check"])
+    if rc == 10: res.append(("mercury", o.splitlines()[0] if o else "A new Mercury is available."))
+    _, o = out(["apt", "list", "--upgradable"])
+    pk = [l.split("/")[0] for l in o.splitlines() if "/" in l and "upgradable" in l]
+    if pk: res.append(("packages", f"{len(pk)} system package{'s' * (len(pk) != 1)}"))
+    _, o = out(["flatpak", "remote-ls", "--updates", "--columns=application"])
+    fp = [l for l in o.splitlines() if l.strip() and l.strip() != "Application ID"]
+    if fp: res.append(("apps", f"{len(fp)} app{'s' * (len(fp) != 1)}"))
+    return res
+
+def body(res):
+    m = [t for k, t in res if k == "mercury"]; rest = [t for k, t in res if k != "mercury"]
+    return " ".join(m + ([" and ".join(rest) + " can be updated."] if rest else [])) + " A restore point is made first."
+
+def notify(summary, text):
+    """Shows the notification and waits for a button; returns the action key, or None if it was dismissed."""
+    from gi.repository import Gio, GLib
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION); loop = GLib.MainLoop(); got = {}
+    nid = bus.call_sync("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
+                        GLib.Variant("(susssasa{sv}i)", ("Mercury", 0, "software-update-available", summary, text, ["update", "Update now", "later", "Later"], {"urgency": GLib.Variant("y", 1)}, 15000)),
+                        GLib.VariantType("(u)"), 0, -1, None).unpack()[0]
+    def sig(_c, _s, _p, _i, name, params, _d):
+        p = params.unpack()
+        if p[0] != nid: return
+        if name == "ActionInvoked": got["a"] = p[1]
+        loop.quit()
+    bus.signal_subscribe("org.freedesktop.Notifications", "org.freedesktop.Notifications", None, "/org/freedesktop/Notifications", None, 0, sig, None)
+    GLib.timeout_add_seconds(6 * 3600, loop.quit); loop.run(); return got.get("a")
+
+def main():
+    res = found()
+    if "--dry" in sys.argv: print(json.dumps(res)); print(body(res) if res else "Up to date."); return
+    if not res: return
+    try: last = json.load(open(STATE))
+    except (OSError, ValueError): last = {}
+    if last.get("seen") == res and time.time() - last.get("t", 0) < 3 * 86400: return   # same updates, Later pressed recently
+    a = notify("Mercury" + (" update" if res[0][0] == "mercury" else ": updates") + " available", body(res))
+    os.makedirs(os.path.dirname(STATE), exist_ok=True); json.dump({"seen": res, "t": time.time()}, open(STATE, "w"))
+    if a == "update": subprocess.Popen(["trident-updates"], env={**os.environ, "MERCURY_UPDATE_NOW": "1"})
+
+if __name__ == "__main__": main()

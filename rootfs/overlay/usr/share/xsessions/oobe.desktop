@@ -1,0 +1,4 @@
+[Desktop Entry]
+Name=Mercury Setup
+Exec=/usr/lib/mercury/oobe-session
+Type=Application

@@ -1,0 +1,25 @@
+# Core system. Deliberately has no linux-image: Hermes is built from source and installed separately.
+systemd-sysv dbus dbus-x11 gir1.2-wnck-3.0 gir1.2-keybinder-3.0 udev kmod sudo polkitd pkexec gir1.2-polkit-1.0 passwd login procps psmisc util-linux iproute2 iputils-ping iputils-tracepath less nano file tzdata locales keyboard-configuration console-setup
+live-boot initramfs-tools zstd plymouth plymouth-label
+# Storage and installer
+gdisk parted dosfstools e2fsprogs btrfs-progs xfsprogs ntfs-3g exfatprogs cryptsetup rsync squashfs-tools udisks2 smartmontools hdparm nvme-cli efibootmgr grub-pc-bin grub-common grub2-common mtools mokutil
+# Hardware
+pciutils usbutils lshw dmidecode lm-sensors upower brightnessctl rfkill gpm tpm2-tools acpid intel-microcode amd64-microcode
+firmware-linux-free firmware-misc-nonfree firmware-amd-graphics firmware-realtek firmware-atheros firmware-iwlwifi firmware-brcm80211 firmware-libertas firmware-intel-sound firmware-sof-signed
+# Networking
+network-manager network-manager-openvpn wpasupplicant iw wireless-regdb bluez ca-certificates curl wget openssh-client traceroute
+# Sound
+pipewire pipewire-pulse pipewire-alsa wireplumber alsa-utils pulseaudio-utils
+# Graphics. Mesa provides Vulkan and GL, in both 64-bit and 32-bit for Steam and Wine.
+xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-input-wacom xserver-xorg-video-amdgpu xserver-xorg-video-ati xserver-xorg-video-intel xserver-xorg-video-nouveau xserver-xorg-video-vesa xserver-xorg-video-fbdev xserver-xorg-legacy
+x11-xserver-utils x11-utils xinit xinput xauth xdotool wmctrl xclip xvfb maim slop picom xfwm4 xfconf lightdm
+libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0 libegl-mesa0 vulkan-tools mesa-utils
+libgl1:i386 libgl1-mesa-dri:i386 mesa-vulkan-drivers:i386 libc6:i386
+# Trident's runtime
+python3 python3-gi python3-gi-cairo python3-cairo python3-psutil python3-cryptography python3-argon2 python3-pil gir1.2-gtk-3.0 gir1.2-vte-2.91 gir1.2-gtksource-4 gir1.2-lightdm-1 gir1.2-gdkpixbuf-2.0 gir1.2-glib-2.0 gir1.2-pango-1.0 librsvg2-common adwaita-icon-theme papirus-icon-theme fonts-noto-core fonts-noto-color-emoji shared-mime-info xdg-utils desktop-file-utils xdg-user-dirs libgtk-3-bin dconf-gsettings-backend
+# Mandatory applications' engines
+gir1.2-webkit2-4.1 gir1.2-secret-1 gnome-keyring libpam-gnome-keyring xdg-dbus-proxy gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-gl mpv ffmpeg imagemagick-7.q16 zip unzip p7zip-full libarchive-tools tar xz-utils bzip2 htop strace ltrace
+# Compatibility: Flatpak, AppImage, RPM, Wine
+flatpak bubblewrap xdg-desktop-portal xdg-desktop-portal-gtk libfuse2t64 fuse3 alien rpm fakeroot wine wine32:i386 wine64 fonts-wine dxvk dxvk-wine64 dxvk-wine32:i386 winetricks libvkd3d1 libvkd3d1:i386 vulkan-tools
+# Needed to build .deb and DKMS drivers against Hermes
+dkms build-essential binutils

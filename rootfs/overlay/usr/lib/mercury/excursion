@@ -1,0 +1,72 @@
+#!/bin/sh
+# Excursion: more memory than the installed RAM. Home x2, Pro x5, Ultimate x10 (RAM + Excursion = that many times RAM).
+# Two tiers, both run by the kernel:
+#   1. zswap: pages pushed out of RAM are compressed and kept in a RAM pool (a quarter to half of RAM).
+#   2. an overflow file on the system drive: when the pool is full, its coldest pages move there.
+# The file is what makes the multiple real whatever the data: compression alone can't promise 5x or 10x.
+# It never takes more than half the free space and always leaves 10 GB; status says what was reached.
+# On the live USB there is no drive to put the file on, so it falls back to zram (compressed RAM only).
+#   excursion start | stop | restart | status
+set -e
+F=/var/lib/mercury/excursion.swap
+Z=/sys/module/zswap/parameters
+tier_cfg() {   # target multiple, zswap pool % of RAM, compressor. Same multiples as license.PERKS.
+  case "$(/usr/lib/mercury/tier 2>/dev/null)" in ultimate) echo "10 50 zstd" ;; pro) echo "5 35 zstd" ;; *) echo "2 25 lz4" ;; esac
+}
+zram_start() {   # live session fallback
+  modprobe zram 2>/dev/null || true
+  dev=$(zramctl --find --size "$((kb * (n - 1)))KiB" --algorithm "$alg" 2>/dev/null || zramctl --find --size "$((kb * (n - 1)))KiB")
+  echo "$((kb * pool / 100))K" > "/sys/block/${dev#/dev/}/mem_limit" 2>/dev/null || true
+  mkswap -q -L excursion "$dev"; swapon -p 100 "$dev"
+}
+case "${1:-status}" in
+start)
+  grep -q "^$F \|^/dev/zram" /proc/swaps && exit 0
+  set -- $(tier_cfg); n=$1 pool=$2 alg=$3
+  kb=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)
+  modprobe "$alg" 2>/dev/null || true
+  if [ "$(stat -f -c %T /)" = overlayfs ] || [ "$(stat -f -c %T /)" = tmpfs ]; then zram_start
+  else
+    want=$((kb * (n - 1)))                                        # KiB of Excursion for RAM x n
+    mkdir -p "${F%/*}"; have=0; [ -f "$F" ] && have=$(( $(stat -c %s "$F") / 1024 ))
+    free=$(( $(df -k --output=avail "${F%/*}" | tail -1) + have ))
+    cap=$(( free / 2 )); keep=$(( free - 10485760 )); [ "$keep" -lt "$cap" ] && cap=$keep
+    size=$want; [ "$size" -gt "$cap" ] && size=$cap
+    if [ "$size" -lt 262144 ]; then zram_start                     # under 256 MB of room: compressed RAM only
+    else
+      if [ "$have" != "$size" ]; then rm -f "$F"; fallocate -l "${size}K" "$F" || { rm -f "$F"; dd if=/dev/zero of="$F" bs=1M count=$((size / 1024)) status=none; }; fi
+      chmod 600 "$F"; mkswap -q -L excursion "$F" >/dev/null
+      echo Y > $Z/enabled; echo "$alg" > $Z/compressor 2>/dev/null || echo lz4 > $Z/compressor 2>/dev/null || true
+      echo "$pool" > $Z/max_pool_percent; echo Y > $Z/shrinker_enabled 2>/dev/null || true
+      swapon -p 50 "$F"
+    fi
+  fi
+  # Swap that is mostly compressed RAM is cheap: use it readily, one page at a time, no extra reclaim bursts.
+  sysctl -q vm.swappiness=133 vm.page-cluster=0 vm.watermark_boost_factor=0 vm.watermark_scale_factor=125 2>/dev/null || true ;;
+stop)
+  grep -q "^$F " /proc/swaps && swapoff "$F"
+  [ -e $Z/enabled ] && echo N > $Z/enabled 2>/dev/null || true
+  for d in $(awk '/^\/dev\/zram/{print $1}' /proc/swaps); do swapoff "$d"; for i in 1 2 3 4 5 6 7 8 9 10; do zramctl --reset "$d" 2>/dev/null && break; sleep 0.3; done; done
+  sysctl -q vm.swappiness=60 vm.page-cluster=3 2>/dev/null || true ;;
+restart) "$0" stop; exec "$0" start ;;
+status)
+  set -- $(tier_cfg); n=$1
+  ram=$(awk '/^MemTotal:/{print $2 * 1024}' /proc/meminfo)
+  f=$(awk -v f="$F" '$1 == f {print $3 * 1024, $4 * 1024}' /proc/swaps)
+  z=$(awk '/^\/dev\/zram/{print $1; exit}' /proc/swaps)
+  if [ -n "$f" ]; then
+    set -- $f; zs=$(awk '/^Zswap:/{print $2 * 1024}' /proc/meminfo); zd=$(awk '/^Zswapped:/{print $2 * 1024}' /proc/meminfo)
+    awk -v r="$ram" -v s="$1" -v u="$2" -v zs="${zs:-0}" -v zd="${zd:-0}" -v n="$n" -v a="$(cat $Z/compressor)" 'BEGIN { m = 1048576
+      printf "Excursion is on (%s). Usable memory: %.0f MB of RAM + %.0f MB of Excursion = %.1fx RAM (this edition: x%d).\n", a, r/m, s/m, (r+s)/r, n
+      if (zd > 1048576) printf "Compressed in RAM: %.0f MB of data in %.0f MB (%.1fx).\n", zd/m, zs/m, zd/(zs>0?zs:1)
+      else print "Nothing compressed yet: it starts when memory gets full."
+      if (u > zd + 1048576) printf "Moved to the overflow file: %.0f MB.\n", (u-zd)/m
+      if ((r+s)/r < n - 0.05) print "The drive is too full for the whole multiple. Free some space and run excursion restart." }'
+  elif [ -n "$z" ]; then
+    d=${z#/dev/}; set -- $(cat /sys/block/$d/mm_stat)
+    awk -v o="$1" -v u="$3" -v r="$ram" -v s="$(cat /sys/block/$d/disksize)" -v n="$n" 'BEGIN { m = 1048576
+      printf "Excursion is on in RAM only (live session). Usable memory: %.0f MB of RAM + up to %.0f MB compressed (x%d once installed).\n", r/m, s/m, n
+      if (o > 1048576) printf "Holding %.0f MB of data in %.0f MB of RAM: %.1fx compression.\n", o/m, u/m, o/(u>0?u:1) }'
+  else echo "Excursion is off."; fi ;;
+*) echo "usage: excursion start|stop|restart|status" >&2; exit 2 ;;
+esac

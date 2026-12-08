@@ -1,0 +1,9 @@
+#!/bin/sh
+# Sets the time zone from this network's public address (asks ipapi.co, then ip-api.com as a fallback).
+# Only runs when "Set time zone automatically" is on in Settings > Date & Time.
+for u in https://ipapi.co/timezone http://ip-api.com/line/?fields=timezone; do
+  z=$(curl -fsS --max-time 8 "$u" 2>/dev/null | tr -d '\r\n ')
+  if [ -n "$z" ] && [ -e "/usr/share/zoneinfo/$z" ]; then
+    [ "$(timedatectl show -p Timezone --value)" = "$z" ] || timedatectl set-timezone "$z"; exit 0; fi
+done
+exit 0

@@ -1,0 +1,4 @@
+#!/bin/sh
+# update-initramfs rebuilt an initrd: copy it to Merloader's EFI partition. Args: <kernel version> <initrd path>
+case "$1" in *hermes*) ;; *) exit 0;; esac
+E=/boot/efi/EFI/mercury; [ -d "$E" ] && [ -f "$2" ] && cp "$2" "$E/initrd.img.new" && mv "$E/initrd.img.new" "$E/initrd.img"; sync; exit 0

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Keeps the crash record Hermes left in firmware storage and leaves a marker for the next login.
+# systemd-pstore usually moves the records to /var/lib/systemd/pstore first, so both places are checked.
+new=""; for f in /sys/fs/pstore/* /var/lib/systemd/pstore/*/* /var/lib/systemd/pstore/*; do [ -f "$f" ] && [ ! -e "$f.mercury-seen" ] && new="$new $f"; done
+[ -z "$new" ] && exit 0
+D=/var/lib/mercury/crashes/$(date +%Y%m%d-%H%M%S); mkdir -p "$D"
+for f in $new; do cp "$f" "$D"/ 2>/dev/null; case "$f" in /sys/fs/pstore/*) rm -f "$f";; *) : > "$f.mercury-seen";; esac; done
+ln -sfn "$D" /var/lib/mercury/crashes/latest; touch /var/lib/mercury/crashes/unseen; chmod -R a+rX /var/lib/mercury/crashes

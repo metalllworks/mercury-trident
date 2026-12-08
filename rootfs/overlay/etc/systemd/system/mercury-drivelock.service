@@ -1,0 +1,8 @@
+[Unit]
+Description=Lock this computer's own drives while trying Mercury from the USB
+ConditionKernelCommandLine=boot=live
+DefaultDependencies=no
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/mercury/drivelock-seal
+RemainAfterExit=yes

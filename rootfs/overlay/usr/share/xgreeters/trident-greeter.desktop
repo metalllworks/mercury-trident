@@ -1,0 +1,4 @@
+[Desktop Entry]
+Name=Trident lock screen
+Exec=/usr/lib/mercury/trident-greeter
+Type=Application

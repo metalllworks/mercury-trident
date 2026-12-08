@@ -1,0 +1,11 @@
+[Common]
+OutlineIntensity=OutlineMedium
+ShadowSize=ShadowLarge
+ShadowStrength=200
+ShadowColor=0,0,0
+
+[Windows]
+DrawBorderOnMaximizedWindows=false
+DrawTitleBarSeparator=false
+TitleAlignment=AlignCenterFullWidth
+ButtonSize=ButtonDefault

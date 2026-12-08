@@ -1,0 +1,82 @@
+#!/bin/bash
+# Starts a Trident session: window manager, policy agent, then the shell. A shell that keeps crashing shows the WSOD.
+mkdir -p "$HOME/.cache" "$HOME/.config" "$HOME/.local/share" "$HOME/.local/state"  # a brand-new account has none of these
+# First thing on screen: the wallpaper on the root window, so the loading screen hands straight over to it and the desktop
+# draws on top, with no black while the window manager and shell start. Scaled once per wallpaper and screen size, then cached.
+( wp=$(sed -n 's/.*"wallpaper": *"\([^"]*\)".*/\1/p' "$HOME/.config/mercury/shell.json" 2>/dev/null); [ -r "$wp" ] || wp=/usr/share/mercury/assets/wallpaper.png
+  sz=$(xrandr --current 2>/dev/null | sed -n 's/.*current \([0-9]*\) x \([0-9]*\),.*/\1x\2/p'); c="$HOME/.cache/mercury/root-$sz-$(stat -c %Y "$wp" 2>/dev/null).png"
+  if [ -n "$sz" ] && command -v display >/dev/null; then
+    [ -r "$c" ] || { mkdir -p "$HOME/.cache/mercury"; rm -f "$HOME"/.cache/mercury/root-*.png; convert "$wp" -resize "$sz^" -gravity center -extent "$sz" "$c" 2>/dev/null; }
+    # The loading screen fades to black, then the desktop fades up out of it (about a third of a second each way).
+    outs=$(xrandr --current 2>/dev/null | awk '/ connected/{print $1}')
+    br() { for o in $outs; do xrandr --output "$o" --brightness "$1" 2>/dev/null; done; }
+    for v in 0.8 0.6 0.4 0.2 0; do br $v; sleep 0.06; done
+    [ -r "$c" ] && display -window root "$c" 2>/dev/null
+    for v in 0.15 0.3 0.45 0.6 0.75 0.9 1; do br $v; sleep 0.05; done; br 1
+  fi ) &
+# KWIN_EFFECTS_FORCE_ANIMATIONS: KWin drops every animation on software OpenGL unless told otherwise; Mercury animates everywhere.
+export KWIN_EFFECTS_FORCE_ANIMATIONS=1 NO_AT_BRIDGE=1 XDG_CURRENT_DESKTOP=Trident XDG_SESSION_DESKTOP=trident GTK_THEME=Trident QT_QPA_PLATFORMTHEME=gtk3 MOZ_ENABLE_WAYLAND=0
+xdg-user-dirs-update 2>/dev/null
+xset b off 2>/dev/null; export INPUTRC=/etc/mercury/inputrc
+# Apps follow the same size as the desktop: the screen's real density (a 16" laptop is ~1.5x a desktop monitor) times
+# the size chosen in Settings. GTK and Qt read Xft.dpi; Mercury is drawn a notch smaller than 96 dpi by default (Settings > size changes both).
+dpi=$(python3 -c "from trident.ui import ui_scale; print(round(96 * ui_scale()))" 2>/dev/null); [ -n "$dpi" ] && [ "$dpi" -ge 72 ] && { echo "Xft.dpi: $dpi" | xrdb -merge 2>/dev/null; export QT_FONT_DPI=$dpi; }
+# Performance tier (Settings > Personalization, or automatic from the hardware): see trident/perf.py.
+export MERCURY_PERF=$(python3 -m trident.perf --tier 2>/dev/null || echo balanced)
+mkdir -p "$HOME/.cache/mercury"; echo "$MERCURY_PERF" > "$HOME/.cache/mercury/session-tier"
+kw() { kwriteconfig6 --file kwinrc --group "$1" --key "$2" "$3" 2>/dev/null; }
+# Desks start at one; the + under the desk number adds more. (Earlier versions always had four: reset once.)
+if [ ! -e "$HOME/.config/mercury/desks-v2" ]; then mkdir -p "$HOME/.config/mercury"; kw Desktops Number 1; xfconf-query -c xfwm4 -p /general/workspace_count -n -t int -s 1 2>/dev/null; touch "$HOME/.config/mercury/desks-v2"; fi
+kw Plugins fallapartEnabled false   # replaced by mercuryfall, which lets the pieces fall and fade
+# Mercury Lamp (rootfs/kwin-effects/mercurylamp) animates every open, close, minimise and desk change, so KWin's own are off.
+for e in magiclamp kwin4_effect_scale slide kwin4_effect_fade; do kw Plugins ${e}Enabled false; done
+fx() { python3 -c "import json,sys; print(str(json.load(open('$HOME/.config/mercury/shell.json')).get('effects',{}).get('$1',$2)).lower())" 2>/dev/null || echo "${2,,}"; }
+case $MERCURY_PERF in
+  full) for e in blur wobblywindows; do kw Plugins ${e}Enabled "$(fx $e True)"; done   # the user's own choices from Settings, saved while in Full
+        kw Plugins mercuryfallEnabled "$(fx mercuryfall True)"; kw Plugins mercurylampEnabled "$(fx mercurylamp True)"   # closing windows break apart and fall
+        kw Compositing Enabled true; kw Compositing LatencyPolicy Medium ;;
+  balanced) kw Plugins wobblywindowsEnabled false; kw Plugins mercuryfallEnabled "$(fx mercuryfall True)"; kw Plugins mercurylampEnabled true
+        kw Plugins blurEnabled true   # only the bars ask for blur in Balanced: a few small strips cost next to nothing
+        kw Compositing Enabled true; kw Compositing LatencyPolicy Low ;;
+esac
+REDUCE=; grep -q '"reduce_motion": *true' "$HOME/.config/mercury/aquatica.json" 2>/dev/null && REDUCE=1
+if [ -n "$REDUCE" ]; then   # Settings > Accessibility > Reduce motion
+  for e in wobblywindows mercuryfall mercurylamp; do kw Plugins ${e}Enabled false; done; kw Compositing AnimationSpeed 0
+else kw Compositing AnimationSpeed 3
+fi
+# KWin draws Aquatica's blur, wobbly windows and the break-apart close; xfwm4 stays as the fallback.
+# Lightweight runs xfwm4 with picom drawing on the CPU: about a fifth of KWin's memory, and windows still animate (etc/xdg/mercury/picom.conf).
+# Respawn it: without a window manager, windows have no title bars and can't be moved.
+export KWIN_X11_NO_SYNC_TO_VBLANK=0 QT_LOGGING_RULES="*.debug=false"
+if [ "$MERCURY_PERF" = lightweight ] && [ -z "$REDUCE" ] && command -v picom >/dev/null; then
+  ( while :; do picom --config /etc/xdg/mercury/picom.conf 2>>"$HOME/.cache/picom.log"; [ $? = 0 ] && break; sleep 2; done ) &
+fi
+( n=0; while :; do
+    if [ "$MERCURY_PERF" = lightweight ]; then xfwm4 --compositor=off --replace 2>/dev/null
+    elif command -v kwin_x11 >/dev/null && [ $n -lt 3 ]; then kwin_x11 --replace 2>>"$HOME/.cache/kwin.log"; else xfwm4 --compositor=on --replace 2>/dev/null; fi
+    [ $? = 0 ] && break; n=$((n+1)); sleep 1; done ) &
+sleep 1
+/usr/lib/mercury/rotate apply 2>/dev/null; python3 -m trident.displays apply 2>/dev/null
+( python3 -m trident.polkit_agent 2>>"$HOME/.cache/permission-prompt.log" || exec lxpolkit ) &
+systemctl --user import-environment DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP 2>/dev/null
+dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP 2>/dev/null
+for f in /etc/xdg/autostart/*.desktop ~/.config/autostart/*.desktop; do :; done
+sudo -n /usr/lib/mercury/oobe-helper first-login-done 2>/dev/null
+# After a kernel panic: show what happened, with the real record Hermes saved, and offer the USB bug report.
+if [ -e /var/lib/mercury/crashes/unseen ]; then
+  sudo -n /usr/lib/mercury/oobe-helper crash-seen 2>/dev/null
+  detail=$(grep -hm1 -E 'Kernel panic|BUG:|Oops' /var/lib/mercury/crashes/latest/* 2>/dev/null | sed 's/^[^K]*Kernel panic - not syncing: //' | cut -c1-160)
+  python3 -m trident.wsod --severity "Critical — Kernel panic" --exit-code HERMES_KERNEL_PANIC --detail "${detail:-Hermes stopped unexpectedly.}" --summary "Mercury restarted after a serious problem. This is what was saved." --seconds 60 --recover "repair Mercury" --then true --dismissable --log-cmd 'cat /var/lib/mercury/crashes/latest/*' &
+fi
+fails=0; started=$(date +%s)
+while :; do
+  python3 -m trident.shell 2>>"$HOME/.cache/trident-shell.log"; rc=$?
+  [ "$rc" = 0 ] && break
+  [ "$rc" = 143 ] && continue   # stopped on purpose (pkill) so Settings can apply a new size or main display: not a crash
+  now=$(date +%s); if [ $((now - started)) -lt 30 ]; then fails=$((fails + 1)); else fails=1; fi; started=$now
+  if [ "$fails" -ge 3 ]; then
+    python3 -m trident.wsod --severity "High — Runtime failure" --exit-code FAILED_RUNTIME_SHELL --detail "Trident's shell stopped 3 times in a row (exit code $rc). $(tail -n 1 "$HOME/.cache/trident-shell.log" | cut -c1-120)" --files safe --seconds 120 --recover "repair Mercury" --then "systemctl reboot"
+    break
+  fi
+  sleep 1
+done

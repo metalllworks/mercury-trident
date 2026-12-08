@@ -1,0 +1,68 @@
+-- psql -v ON_ERROR_STOP=1 -f supabase_stub.sql -f ../schema.sql -f ../signup.sql -f ../suite.sql -f ../ratelimit.sql -f ../media.sql -f ../admin.sql -f media_test.sql
+select public.cinnabar_signup_user('alice', 'pw-alice-11', 'Alice', 'student');
+select public.cinnabar_signup_user('bob', 'pw-bob-111', 'Bob', 'student');
+create or replace function pg_temp.uid(e text) returns uuid language sql as $$ select id from auth.users where email = e || '@users.cinnabar.invalid' $$;
+create or replace function pg_temp.as_user(e text) returns void language plpgsql as $$ begin perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.uid(e), 'email', e || '@users.cinnabar.invalid')::text, false); end $$;
+create or replace function pg_temp.check(ok boolean, what text) returns void language plpgsql as $$ begin if not coalesce(ok, false) then raise exception 'FAILED: %', what; end if; end $$;
+grant select on auth.users to authenticated;
+select set_config('t.a', pg_temp.uid('alice')::text, false), set_config('t.b', pg_temp.uid('bob')::text, false);
+set role authenticated;
+
+select pg_temp.as_user('alice');
+insert into public.mc_media (id, kind, title, file) values ('00000000-0000-0000-0000-00000000a001', 'video', 'Volcano', current_setting('t.a') || '/v.mp4');
+insert into public.mc_media (id, kind, title, file, visibility) values ('00000000-0000-0000-0000-00000000a002', 'track', 'Secret song', current_setting('t.a') || '/s.mp3', 'private');
+do $$ begin insert into public.mc_media (kind, title, file) values ('video', 'x', current_setting('t.b') || '/v.mp4'); raise exception 'FAILED: file in someone else''s folder';
+exception when check_violation then null; end $$;
+do $$ begin insert into public.mc_media (kind, title, file, views) values ('video', 'x', current_setting('t.a') || '/w.mp4', 999); raise exception 'FAILED: inserted fake views';
+exception when insufficient_privilege then null; end $$;
+do $$ begin update public.mc_media set views = 5 where id = '00000000-0000-0000-0000-00000000a001'; raise exception 'FAILED: changed views';
+exception when insufficient_privilege then null; end $$;
+insert into public.ide_projects (id, name, files) values ('00000000-0000-0000-0000-00000000c001', 'Site', '{"index.html": "<h1>hi</h1>"}');
+with x as (insert into public.ide_projects (name) values ('Returning') returning id) select pg_temp.check(count(*) = 1, 'insert ... returning works for the owner') from x;
+delete from public.ide_projects where name = 'Returning';
+
+select pg_temp.as_user('bob');
+select pg_temp.check((select count(*) from public.mc_media) = 1, 'bob sees the public video only');
+select pg_temp.check(not public.mc_visible('00000000-0000-0000-0000-00000000a002'), 'private track invisible to bob');
+insert into public.mc_votes (media_id, v) values ('00000000-0000-0000-0000-00000000a001', 1);
+do $$ begin insert into public.mc_votes (media_id, v) values ('00000000-0000-0000-0000-00000000a002', 1); raise exception 'FAILED: voted on private track';
+exception when insufficient_privilege then null; end $$;
+insert into public.mc_comments (media_id, body) values ('00000000-0000-0000-0000-00000000a001', 'Cool');
+select public.mc_view('00000000-0000-0000-0000-00000000a001'); select public.mc_view('00000000-0000-0000-0000-00000000a001');
+insert into public.mc_subs (channel) values (current_setting('t.a')::uuid);
+do $$ begin insert into public.mc_subs (channel, subscriber) values (current_setting('t.a')::uuid, current_setting('t.a')::uuid); raise exception 'FAILED: subscribed someone else';
+exception when insufficient_privilege or check_violation or unique_violation then null; end $$;
+select pg_temp.check((select likes = 1 and dislikes = 0 and comments = 1 and mine = 1 from public.mc_stats(array['00000000-0000-0000-0000-00000000a001'::uuid])), 'stats');
+select pg_temp.check((select (public.mc_channel(current_setting('t.a')::uuid)->>'subs')::int = 1), 'one subscriber');
+select pg_temp.check((select views from public.mc_media where id = '00000000-0000-0000-0000-00000000a001') = 1, 'two plays in a row count once');
+insert into public.mc_reports (media_id, reason) values ('00000000-0000-0000-0000-00000000a001', 'test');
+select pg_temp.check((select count(*) from public.ide_projects) = 0, 'bob cannot see alice''s project');
+update public.ide_projects set name = 'hacked' where id = '00000000-0000-0000-0000-00000000c001';
+do $$ begin perform public.ide_share('00000000-0000-0000-0000-00000000c001', 'bob'); raise exception 'FAILED: non-owner shared';
+exception when insufficient_privilege then null; end $$;
+
+select pg_temp.as_user('alice');
+select pg_temp.check((select name from public.ide_projects where id = '00000000-0000-0000-0000-00000000c001') = 'Site', 'bob''s blind update changed nothing');
+select public.ide_share('00000000-0000-0000-0000-00000000c001', 'bob');
+select pg_temp.as_user('bob');
+update public.ide_projects set files = files || '{"app.js": "1"}' where id = '00000000-0000-0000-0000-00000000c001';
+select pg_temp.check((select files ? 'app.js' from public.ide_projects where id = '00000000-0000-0000-0000-00000000c001'), 'shared project editable');
+do $$ begin delete from public.ide_projects where id = '00000000-0000-0000-0000-00000000c001'; if found then raise exception 'FAILED: collaborator deleted project'; end if; end $$;
+
+reset role;
+select public.cb_admin_set_key('local-test-admin-key-0001');
+select pg_temp.check((public.cb_admin('local-test-admin-key-0001', 'reports')->'reports'->0->>'reports')::int = 1, 'admin sees the report');
+select pg_temp.check((public.cb_admin('local-test-admin-key-0001', 'hide', '{"media": "00000000-0000-0000-0000-00000000a001"}')->>'ok')::boolean, 'admin hides');
+set role authenticated;
+select pg_temp.as_user('bob');
+select pg_temp.check((select count(*) from public.mc_media) = 0, 'hidden video gone for bob');
+select pg_temp.as_user('alice');
+select pg_temp.check((select count(*) from public.mc_media) = 2, 'owner still sees it');
+reset role; grant select, insert on storage.objects to authenticated; set role authenticated;
+insert into storage.objects (bucket_id, name, metadata) values ('media', current_setting('t.a') || '/big.mp4', '{"size": 272629760}');
+do $$ begin insert into storage.objects (bucket_id, name, metadata) values ('media', current_setting('t.a') || '/more.mp4', '{"size": 1}'); raise exception 'FAILED: uploaded past the 250 MB quota';
+exception when insufficient_privilege then null; end $$;
+do $$ begin insert into storage.objects (bucket_id, name) values ('media', current_setting('t.b') || '/x.mp4'); raise exception 'FAILED: uploaded into bob''s folder';
+exception when insufficient_privilege then null; end $$;
+reset role;
+select 'MEDIA TESTS PASSED';

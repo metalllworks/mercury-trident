@@ -1,0 +1,67 @@
+#!/bin/bash
+# Mercury Setup for macOS: makes a Mercury USB drive. Only external physical drives are offered; you type ERASE;
+# the drive is re-checked right before writing; everything written is read back and compared. Writing needs an
+# administrator password, which macOS itself asks for.
+T="Mercury Setup"
+HERE="$(cd "$(dirname "$0")/../../.." && pwd)"
+dlg() { osascript -e "display dialog \"$1\" with title \"$T\" buttons {\"OK\"} default button 1 with icon ${2:-note}" >/dev/null 2>&1; }
+ask() { osascript -e "button returned of (display dialog \"$1\" with title \"$T\" buttons {\"Cancel\", \"$2\"} default button \"$2\" with icon note)" 2>/dev/null; }
+bytes() { diskutil info "$1" 2>/dev/null | sed -nE 's/.*Disk Size:.*\(([0-9]+) Bytes\).*/\1/p' | head -1; }
+# The image: the .iso beside this app, or the mounted Mercury disc this app was opened from, or one you choose.
+SRC=$(ls "$HERE"/mercury*.iso 2>/dev/null | head -1); SIZE=""
+if [ -n "$SRC" ]; then SIZE=$(stat -f %z "$SRC")
+else
+  dev=$(df "$HERE" 2>/dev/null | awk 'NR==2{print $1}' | sed -E 's|/dev/(disk[0-9]+).*|\1|')
+  if [ -n "$dev" ] && diskutil info "$dev" 2>/dev/null | grep -q "Disk Image"; then SRC=/dev/r$dev; SIZE=$(bytes "$dev"); fi
+fi
+# None found: download it. GitHub takes files up to 2 GiB, so the image is two parts beside its SHA-256; they're joined and checked here.
+U=https://github.com/MercProjects/Mercury/releases/download/v1.0-beta/mercury-1-trident-amd64.iso
+if [ -z "$SRC" ]; then
+  a=$(osascript -e "button returned of (display dialog \"No Mercury image was found next to Mercury Setup.\n\nDownload it now (about 4 GB, checked before it's used), or choose one you already have.\" with title \"$T\" buttons {\"Cancel\", \"Choose…\", \"Download\"} default button \"Download\" with icon note)" 2>/dev/null) || exit 0
+  if [ "$a" = "Download" ]; then
+    OUT="$HOME/Downloads/mercury-1-trident-amd64.iso"; mkdir -p "$HOME/Downloads"
+    want=$(curl -fsSL "$U.sha256" | awk '{print $1}')
+    [ ${#want} -eq 64 ] || { dlg "Mercury's download page couldn't be reached. Check the internet connection." stop; exit 1; }
+    osascript -e "display notification \"Downloading Mercury (about 4 GB). Mercury Setup continues when it's done.\" with title \"$T\"" 2>/dev/null
+    if { curl -fsSL "$U.part1" && curl -fsSL "$U.part2"; } > "$OUT.download" && [ "$(shasum -a 256 "$OUT.download" | awk '{print $1}')" = "$want" ]; then mv -f "$OUT.download" "$OUT"; SRC=$OUT
+    else rm -f "$OUT.download"; dlg "The download didn't finish, or didn't match Mercury's published checksum, so it was deleted. Try again." stop; exit 1; fi
+  else
+    SRC=$(osascript -e 'POSIX path of (choose file with prompt "Choose the Mercury ISO" of type {"iso", "public.iso-image"})' 2>/dev/null) || exit 0
+  fi
+  SIZE=$(stat -f %z "$SRC")
+fi
+[ -n "$SIZE" ] && [ "$SIZE" -gt 0 ] || { dlg "The Mercury image couldn't be read." stop; exit 1; }
+[ "$(ask "Mercury Setup makes a Mercury USB drive from this Mac.\n\nStart any PC from that drive to install Mercury there. Your Mac's own drives aren't touched." "Continue")" = "Continue" ] || exit 0
+while :; do
+  items=(); ids=()
+  for d in $(diskutil list external physical 2>/dev/null | sed -nE 's|^/dev/(disk[0-9]+) .*|\1|p'); do
+    s=$(bytes "$d"); [ -n "$s" ] || continue; [ "$s" -ge "$SIZE" ] || continue
+    name=$(diskutil info "$d" | sed -nE 's/.*Media Name: *(.*)$/\1/p' | head -1)
+    items+=("$d  $name  $(awk "BEGIN{printf \"%.1f GB\", $s/1e9}")"); ids+=("$d")
+  done
+  if [ ${#items[@]} -eq 0 ]; then
+    [ "$(ask "No USB drive big enough was found. Plug one in (at least $(awk "BEGIN{printf \"%.0f\", $SIZE/1e9+1}") GB), then press Try again." "Try again")" = "Try again" ] || exit 0; continue
+  fi
+  list=$(printf '"%s",' "${items[@]}"); pick=$(osascript -e "choose from list {${list%,}} with title \"$T\" with prompt \"Which USB drive should become the Mercury USB?\"" 2>/dev/null)
+  [ -n "$pick" ] && [ "$pick" != "false" ] || exit 0; DISK=${pick%% *}; break
+done
+want=$(bytes "$DISK")
+typed=$(osascript -e "text returned of (display dialog \"EVERYTHING on $pick will be erased.\n\nType ERASE to confirm.\" default answer \"\" with title \"$T\" buttons {\"Cancel\", \"Erase and write\"} default button \"Erase and write\" with icon caution)" 2>/dev/null) || exit 0
+[ "$typed" = "ERASE" ] || { dlg "Nothing was changed: ERASE wasn't typed exactly." caution; exit 0; }
+# Re-check right before writing: still an external physical drive, same size.
+diskutil list external physical | grep -q "^/dev/$DISK " && [ "$(bytes "$DISK")" = "$want" ] || { dlg "The USB drive changed since you chose it. Nothing was written." stop; exit 1; }
+job=$(mktemp -t mercury-setup); cat > "$job" <<J
+set -e
+diskutil unmountDisk force /dev/$DISK
+dd if="$SRC" of=/dev/r$DISK bs=4m
+sync
+cmp -n $SIZE "$SRC" /dev/r$DISK
+diskutil eject /dev/$DISK || true
+J
+osascript -e "display notification \"Writing Mercury to the USB drive. This takes a few minutes.\" with title \"$T\"" 2>/dev/null
+if osascript -e "do shell script \"/bin/bash \" & quoted form of \"$job\" with administrator privileges" >/dev/null 2>"$job.err"; then
+  dlg "Your Mercury USB is ready and was checked byte for byte.\n\nStart the PC you want Mercury on from it: open its boot menu (often F12, F11 or Esc) and choose the USB drive."
+else
+  dlg "Writing didn't finish: $(tail -1 "$job.err" | tr '\"' "'")\n\nThe USB drive may need to be written again." stop
+fi
+rm -f "$job" "$job.err"

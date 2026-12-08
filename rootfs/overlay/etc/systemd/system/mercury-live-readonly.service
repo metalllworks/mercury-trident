@@ -1,0 +1,9 @@
+[Unit]
+Description=On the Mercury USB, mount this computer's own drives read-only unless asked otherwise
+ConditionKernelCommandLine=boot=live
+Before=udisks2.service display-manager.service
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'mkdir -p /etc/udisks2 && cp /usr/share/mercury/udisks-live-readonly.conf /etc/udisks2/mount_options.conf'
+[Install]
+WantedBy=multi-user.target

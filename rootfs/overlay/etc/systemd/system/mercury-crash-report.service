@@ -1,0 +1,9 @@
+[Unit]
+Description=Keep the crash record after a kernel panic
+After=systemd-pstore.service
+Before=display-manager.service
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/mercury/crash-record
+[Install]
+WantedBy=multi-user.target

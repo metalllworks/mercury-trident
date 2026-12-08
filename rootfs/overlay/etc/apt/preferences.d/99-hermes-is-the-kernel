@@ -1,0 +1,4 @@
+# Hermes is Mercury's kernel. No package source may replace it.
+Package: linux-image-* linux-headers-* linux-kbuild-*
+Pin: origin deb.debian.org
+Pin-Priority: -1

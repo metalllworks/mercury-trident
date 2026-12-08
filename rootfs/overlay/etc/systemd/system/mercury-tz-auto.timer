@@ -1,0 +1,7 @@
+[Unit]
+Description=Check the time zone at startup and every few hours (travel)
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=4h
+[Install]
+WantedBy=timers.target

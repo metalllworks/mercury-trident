@@ -1,0 +1,20 @@
+#!/usr/bin/python3
+"""The recovery environment. Runs as root from the boot menu's Recovery entry. Each choice is a real repair."""
+import os, subprocess, sys
+sys.path.insert(0, "/usr/lib/python3/dist-packages")
+from mercury.engine import Mercury
+def run(c): subprocess.call(c, shell=True)
+M = Mercury()
+MENU = [("Check what's wrong", lambda: M.run_line("diagnose system")), ("Check the system drive for errors (read-only)", lambda: run("mount | grep ' / '; fsck -n $(findmnt -no SOURCE /)")), ("Repair installed packages", lambda: M.run_line("repair system")),
+        ("Reinstall Merloader and Hermes's boot files", lambda: M.run_line("repair bootloader")), ("Verify boot files", lambda: M.run_line("verify boot configuration")), ("Go back to a restore point", lambda: M.run_line("restore system latest")), ("See crash reports", lambda: run("ls -la /var/lib/mercury/crashes/latest/ 2>/dev/null && less /var/lib/mercury/crashes/latest/* || echo 'There are no crash reports.'")),
+        ("Connect to the internet", lambda: run("nmtui")), ("Open a Mercury prompt", lambda: subprocess.call(["python3", "-m", "mercury.shell", "--herminical"])), ("Open a root shell", lambda: run("/bin/bash")), ("Restart", lambda: run("systemctl reboot")), ("Shut down", lambda: run("systemctl poweroff"))]
+run("systemctl start NetworkManager 2>/dev/null")
+while True:
+    print("\033[2J\033[H\033[1mMercury Recovery\033[0m\nThese repair the system. Your personal files aren't touched.\n")
+    for i, (n, _) in enumerate(MENU, 1): print(f"  {i:>2}. {n}")
+    try: c = input("\nChoose a number: ").strip()
+    except EOFError: continue
+    if c.isdigit() and 1 <= int(c) <= len(MENU):
+        print(); MENU[int(c) - 1][1]()
+        try: input("\nPress Enter to go back to the menu.")
+        except EOFError: pass

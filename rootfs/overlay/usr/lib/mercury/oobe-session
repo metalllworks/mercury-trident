@@ -1,0 +1,10 @@
+#!/bin/bash
+# The session the setup user gets: the OOBE full screen. "live" on install media, "firstboot" on the first start after installing.
+export GTK_THEME=Trident XDG_CURRENT_DESKTOP=Trident
+# The Cinnabar sign-in is a WebKit page. Without a working GL driver (new GPUs, nomodeset, VMs) WebKit aborts the whole setup, so it draws in software here.
+export WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+xsetroot -solid black 2>/dev/null
+state=$(cat /etc/mercury/state 2>/dev/null); [ "$state" = firstboot ] && mode=firstboot || mode=live
+grep -qw 'mercury.setup=1' /proc/cmdline && [ "$mode" = live ] && mode=live-install   # started by Mercury Setup from another OS: straight to installing
+# Setup must never strand someone at an empty lock screen: if it crashes, it comes straight back.
+while :; do python3 -m trident.oobe "$mode" 2>>/tmp/oobe.log && break; sleep 1; state=$(cat /etc/mercury/state 2>/dev/null); [ "$state" = firstboot ] && mode=firstboot; done

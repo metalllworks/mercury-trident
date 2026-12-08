@@ -1,0 +1,4 @@
+#!/bin/sh
+export GTK_THEME=Trident
+xsetroot -solid black 2>/dev/null
+exec python3 -m trident.greeter

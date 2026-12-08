@@ -1,0 +1,28 @@
+.panel { padding: 18px 20px; margin-bottom: 14px; animation: rise .25s ease-out both; }
+h2 { font-size: 17px; font-weight: 600; letter-spacing: -.01em; color: var(--text); margin: 0 0 12px; }
+#account .row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+#account .av { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #e2361f; color: #fff; font-weight: 700; font-size: 18px; text-transform: uppercase; }
+#account .who { flex: 1; min-width: 180px; } #account .who b { font-size: 15px; display: block; } #account .who small { color: var(--text-2); }
+.state { font-size: 13px; color: var(--text-2); display: flex; align-items: center; gap: 7px; margin-top: 4px; }
+.state i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3, #7d8a84); }
+.state.ok i { background: var(--ok); } .state.syncing i { background: var(--accent); animation: pulse 1s ease-in-out infinite; } .state.error i { background: var(--danger); }
+.state.error { color: var(--danger); }
+@keyframes pulse { 50% { opacity: .3; transform: scale(.7); } }
+.cin-cta { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.cin-cta img { height: 30px; }
+.cin-cta p { flex: 1; margin: 0; color: var(--text-2); font-size: 14px; min-width: 220px; }
+.btn.cin { background: linear-gradient(135deg, #e2361f, #f05a1f); color: #fff; border-color: transparent; font-weight: 600; }
+.kind { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.kind:first-child { border-top: 0; padding-top: 0; }
+.kind div { flex: 1; } .kind b { font-size: 14px; font-weight: 500; display: block; } .kind small { color: var(--text-2); font-size: 12.5px; }
+#rename { display: flex; gap: 8px; } #rename .field { flex: 1; }
+.dev { padding: 14px 18px; margin-bottom: 10px; animation: rise .25s ease-out both; }
+.dev header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.dev header b { font-size: 14.5px; } .dev header small { color: var(--text-3, #7d8a84); flex: 1; }
+.dev header .btn { height: 26px; padding: 0 10px; font-size: 12px; }
+.dev ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.dev li a { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; color: var(--text); text-decoration: none; font-size: 13.5px; transition: background .15s; }
+.dev li a:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.dev li a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dev li a small { color: var(--text-3, #7d8a84); margin-left: auto; flex: none; }
+.dev .none { color: var(--text-3, #7d8a84); font-size: 13px; }

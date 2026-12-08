@@ -1,0 +1,25 @@
+#!/usr/bin/python3
+"""Text-only install from the media: the same backend and the same safety rules as the graphical installer."""
+import json, subprocess, sys
+sys.path.insert(0, "/usr/lib/mercury")
+import mercury_install as I
+def shell():
+    subprocess.call(["systemctl", "start", "mercury-drivelock"]); subprocess.call(["python3", "-m", "mercury.shell"])
+print("\033[2J\033[H\033[1mMercury 1 \"Trident\": text-only setup\033[0m\nType a number, or 'shell' for a Mercury prompt.\n")
+try: I.hardware_gate()
+except I.InstallError as e:
+    print(e); print("\nPress Enter to shut down."); input(); subprocess.call(["systemctl", "poweroff"]); sys.exit(1)
+disks = I.discover()
+for i, d in enumerate(disks, 1):
+    print(f" {i}. {I.describe(d)}  {I.human(d['size'])}  serial {d['serial'] or 'unknown'}  {'CAN NOT BE USED: ' + d['blocked'] if d['blocked'] else ''}")
+    for p in d["parts"]: print(f"       {p['path']}  {I.human(p['size'])}  {p['fstype'] or 'unformatted'}  {p['os'] or ''}")
+    for f in d["free"]: print(f"       free space: {I.human(f['size'])}")
+c = input("\nWhich drive? ").strip()
+if c == "shell" or not c.isdigit() or not 1 <= int(c) <= len(disks): shell(); sys.exit(0)
+d = disks[int(c) - 1]; mode = "free" if d["free"] and input("Install into its free space, keeping what's there? (yes/no) ").strip().lower() in ("y", "yes") else "wipe"
+ed = {"1": "Mercury 1 Home", "2": "Mercury 1 Pro", "3": "Mercury 1 Ultimate"}.get(input("Edition: 1 Home, 2 Pro, 3 Ultimate? ").strip(), "Mercury 1 Home")
+try:
+    plan = I.make_plan(disks, d["name"], mode, None, ed); print("\n" + I.format_plan(plan)); t = input(f"\nNothing has been changed yet. To start, type exactly: {plan['confirm_text']}\n> ").strip()
+    I.install(plan, t, progress=lambda p, m: print(f"{p:>3}%  {m}", flush=True), log=lambda s: None); print("\nMercury is installed. Press Enter to restart."); input(); subprocess.call(["systemctl", "reboot"])
+except I.InstallError as e:
+    print(f"\n{e}\nPress Enter to go to a Mercury prompt."); input(); shell()
